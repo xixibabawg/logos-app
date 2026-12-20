@@ -13,6 +13,7 @@ import {
   KnowledgeConnection,
   Monograph,
   QuizCard,
+  ReadingNote,
   RecallToolTab,
 } from '../../types';
 import { ChatPanel } from './ChatPanel';
@@ -29,6 +30,7 @@ interface RecallWorkspaceModalProps {
   chatMessages: ChatMessage[];
   bookEntities: AggregatedEntity[];
   allEntities: AggregatedEntity[];
+  allNotes: ReadingNote[];
   quizCards: QuizCard[];
   hasLocalBook: boolean;
   fullTextContext?: FullTextRagContext;
@@ -41,6 +43,8 @@ interface RecallWorkspaceModalProps {
   onUpdateQuizCard: (card: QuizCard) => Promise<void>;
   onAddQuizCards: (cards: QuizCard[]) => Promise<void>;
   onJumpToMonograph: (monographId: string) => void;
+  onOpenNote: (note: ReadingNote) => void;
+  onCreateNoteForEntity: (entityLabel: string) => void;
   onGenerateBook: (bookTitle: string) => void;
   onGoSettings: () => void;
   onToast: (msg: string) => void;
@@ -66,6 +70,7 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
   chatMessages,
   bookEntities,
   allEntities,
+  allNotes,
   quizCards,
   hasLocalBook,
   fullTextContext,
@@ -78,6 +83,8 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
   onUpdateQuizCard,
   onAddQuizCards,
   onJumpToMonograph,
+  onOpenNote,
+  onCreateNoteForEntity,
   onGenerateBook,
   onGoSettings,
   onToast,
@@ -183,9 +190,22 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
             monograph={monograph}
             allMonographs={allMonographs}
             allEntities={allEntities}
+            allNotes={allNotes}
             onJumpToMonograph={(mid) => {
               onClose();
               onJumpToMonograph(mid);
+            }}
+            onOpenNote={(note) => {
+              onClose();
+              onOpenNote(note);
+            }}
+            onCreateNoteForEntity={(label) => {
+              onClose();
+              onCreateNoteForEntity(label);
+            }}
+            onGenerateBook={(bookTitle) => {
+              onClose();
+              onGenerateBook(bookTitle);
             }}
           />
         )}

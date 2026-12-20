@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Database,
+  ExternalLink,
   Lightbulb,
   Link2,
   Loader2,
@@ -18,6 +19,7 @@ import {
   Monograph,
 } from '../../types';
 import { discoverMoreConnectionsWithAI } from '../../services/recallAI';
+import { buildExternalAcademicLinks } from '../../services/wikiLookup';
 
 interface ConnectionsPanelProps {
   monograph: Monograph;
@@ -257,6 +259,47 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
               </div>
             ))}
           </div>
+
+          {/* 外部权威百科传送门 */}
+          {(() => {
+            const ext = buildExternalAcademicLinks(selectedEntity.label);
+            return (
+              <div className="mt-3 flex flex-wrap gap-1.5 border-t border-cinnabar/20 pt-3">
+                <a
+                  href={ext.wikipedia}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] font-medium text-ink dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                >
+                  维基百科 <ExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+                <a
+                  href={ext.google}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] font-medium text-ink dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                >
+                  Google <ExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+                <a
+                  href={ext.scholar}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] font-medium text-ultramarine dark:border-night-border dark:bg-night-surface dark:text-blue-300"
+                >
+                  Google 学术 <ExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+                <a
+                  href={ext.sep}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1 text-[11px] font-medium text-cinnabar dark:border-night-border dark:bg-night-surface dark:text-[#E28A77]"
+                >
+                  斯坦福哲学百科 <ExternalLink className="h-3 w-3 opacity-60" />
+                </a>
+              </div>
+            );
+          })()}
         </div>
       )}
 

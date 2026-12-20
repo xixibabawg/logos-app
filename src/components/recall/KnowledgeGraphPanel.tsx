@@ -1,13 +1,35 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Maximize2 } from 'lucide-react';
-import { AggregatedEntity, Monograph } from '../../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  NotebookPen,
+  Plus,
+  Sparkles,
+} from 'lucide-react';
+import { AggregatedEntity, Monograph, ReadingNote } from '../../types';
 import { GraphNode, buildKnowledgeGraphData } from '../../services/knowledgeGraph';
+import {
+  WikiSummary,
+  buildExternalAcademicLinks,
+  fetchWikiSummary,
+} from '../../services/wikiLookup';
+import { BookCoverArt } from '../visuals/BookCoverArt';
+import { ScholarPortrait } from '../visuals/ScholarPortrait';
 
 interface KnowledgeGraphPanelProps {
   monograph: Monograph;
   allMonographs: Monograph[];
   allEntities: AggregatedEntity[];
+  allNotes: ReadingNote[];
   onJumpToMonograph: (monographId: string) => void;
+  onOpenNote: (note: ReadingNote) => void;
+  onCreateNoteForEntity: (entityLabel: string) => void;
+  onGenerateBook: (bookTitle: string) => void;
 }
 
 const NODE_COLORS: Record<GraphNode['nodeType'], string> = {
@@ -21,7 +43,7 @@ const NODE_LABELS: Record<GraphNode['nodeType'], string> = {
   monograph: '书库著作',
   person: '思想家',
   concept: '核心概念',
-  book: '延伸著作',
+  book: '延伸典籍',
 };
 
 function getTouchDistance(t1: React.Touch, t2: React.Touch): number {
@@ -34,15 +56,21 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
   monograph,
   allMonographs,
   allEntities,
+  allNotes,
   onJumpToMonograph,
+  onOpenNote,
+  onCreateNoteForEntity,
+  onGenerateBook,
 }) => {
   const [scope, setScope] = useState<'book' | 'library'>('library');
   const [denseMode, setDenseMode] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(`m:${monograph.id}`);
+  const [portalExpanded, setPortalExpanded] = useState(true);
+  const [wikiData, setWikiData] = useState<WikiSummary | null>(null);
+  const [wikiLoading, setWikiLoading] = useState(false);
 
-  // 手势状态引用（避免高频重渲染卡顿）
   const gestureRef = useRef<{
     mode: 'none' | 'pan' | 'pinch';
     startX: number;
@@ -75,7 +103,11 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
   );
 
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const bookById = useMemo(() => new Map(allMonographs.map((m) => [m.id, m])), [allMonographs]);
+  const titleSet = useMemo(() => new Set(allMonographs.map((m) => m.title.trim())), [allMonographs]);
+
   const selectedNode = selectedNodeId ? nodeById.get(selectedNodeId) || null : null;
+  const cleanTerm = selectedNode ? selectedNode.label.replace(/[《》]/g, '').trim() : '';
 
   const connectedNodeIds = useMemo(() => {
     if (!selectedNodeId) return new Set<string>();
@@ -91,6 +123,51 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
     if (!selectedNode || selectedNode.nodeType === 'monograph') return null;
     return allEntities.find((e) => e.key === selectedNode.id) || null;
   }, [selectedNode, allEntities]);
+
+  const selectedMonograph = useMemo(() => {
+    if (!selectedNode || selectedNode.nodeType !== 'monograph' || !selectedNode.monographId) {
+      return null;
+    }
+    return bookById.get(selectedNode.monographId) || null;
+  }, [selectedNode, bookById]);
+
+  // 检索与当前节点相关的所有笔记（标题/正文/引文/标签/所属著作匹配）
+  const matchingNotes = useMemo(() => {
+    if (!cleanTerm) return [];
+    const lower = cleanTerm.toLowerCase();
+    return allNotes
+      .filter((n) => {
+        if (selectedMonograph && n.monographId === selectedMonograph.id) return true;
+        return (
+          n.title.toLowerCase().includes(lower) ||
+          n.content.toLowerCase().includes(lower) ||
+          (n.quoteRef && n.quoteRef.toLowerCase().includes(lower)) ||
+          n.tags.some((t) => t.toLowerCase().includes(lower)) ||
+          n.monographAuthor.toLowerCase().includes(lower)
+        );
+      })
+      .slice(0, 8);
+  }, [allNotes, cleanTerm, selectedMonograph]);
+
+  // 异步拉取维基百科缩略图与权威简介
+  useEffect(() => {
+    if (!cleanTerm) {
+      setWikiData(null);
+      return;
+    }
+    let cancelled = false;
+    setWikiLoading(true);
+    fetchWikiSummary(cleanTerm)
+      .then((res) => {
+        if (!cancelled) setWikiData(res);
+      })
+      .finally(() => {
+        if (!cancelled) setWikiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cleanTerm]);
 
   const resetView = () => {
     setZoom(1);
@@ -151,7 +228,6 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
     gestureRef.current.mode = 'none';
   };
 
-  // ============== 桌面端鼠标拖拽 + 滚轮缩放 ==============
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     gestureRef.current = {
       mode: 'pan',
@@ -183,9 +259,11 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
     setZoom((z) => Math.min(2.6, Math.max(0.55, +(z * factor).toFixed(3))));
   };
 
+  const externalLinks = cleanTerm ? buildExternalAcademicLinks(cleanTerm) : null;
+
   return (
     <div className="flex h-full flex-col">
-      {/* 顶部切换与极简复位 */}
+      {/* 顶部切换与高密/复位 */}
       <div className="flex items-center justify-between border-b border-paper-border px-4 py-2.5 dark:border-night-border">
         <div className="flex rounded-lg bg-paper-warm p-0.5 text-[11px] dark:bg-night-elevated">
           <button
@@ -227,7 +305,6 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
                 ? 'border-cinnabar bg-cinnabar/15 text-cinnabar dark:text-[#E28A77]'
                 : 'border-paper-border text-ink-muted dark:border-night-border dark:text-night-muted'
             }`}
-            title="在精简视图与全景高密视图之间切换"
           >
             {denseMode ? `全景 (${nodes.length})` : '高密'}
           </button>
@@ -256,7 +333,7 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
             </span>
           ))}
         </div>
-        <span className="opacity-75">双指捏合缩放 · 单指自由拖拽</span>
+        <span className="opacity-75">点击节点打开词条传送门 · 双指缩放</span>
       </div>
 
       {/* 原生手势交互画布 */}
@@ -276,14 +353,13 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
       >
         <svg
           viewBox="0 0 600 460"
-          className="h-full w-full min-h-[320px] select-none"
+          className="h-full w-full min-h-[240px] select-none"
           style={{
             transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
             transformOrigin: 'center center',
             willChange: 'transform',
           }}
         >
-          {/* 连线 */}
           {edges.map((edge, idx) => {
             const s = nodeById.get(edge.source);
             const t = nodeById.get(edge.target);
@@ -306,7 +382,6 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
             );
           })}
 
-          {/* 节点 */}
           {nodes.map((node) => {
             const isSelected = node.id === selectedNodeId;
             const isDimmed = selectedNodeId && !connectedNodeIds.has(node.id);
@@ -320,6 +395,7 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
                   e.stopPropagation();
                   if (!gestureRef.current.moved) {
                     setSelectedNodeId(node.id);
+                    setPortalExpanded(true);
                   }
                 }}
                 className="cursor-pointer"
@@ -363,37 +439,244 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
         </svg>
       </div>
 
-      {/* 底部选中节点详情条 */}
+      {/* 世界级节点多维词条传送门（Node Portal Sheet） */}
       {selectedNode && (
-        <div className="border-t border-paper-border bg-paper-card px-4 py-3 dark:border-night-border dark:bg-night-surface pb-safe">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-cinnabar dark:text-[#E28A77]">
-                {NODE_LABELS[selectedNode.nodeType]}
-              </span>
-              <p className="truncate font-serif text-sm font-bold text-ink dark:text-night-text">
-                {selectedNode.label}
-              </p>
-              {relatedEntity && (
-                <p className="mt-0.5 truncate text-[11px] text-ink-subtle dark:text-night-muted">
-                  关联著作：{relatedEntity.relationNotes.map((r) => `《${r.monographTitle}》`).join('、')}
-                </p>
+        <div
+          className={`flex flex-col border-t border-paper-border bg-paper-card shadow-[0_-6px_24px_rgba(0,0,0,0.08)] transition-all dark:border-night-border dark:bg-night-surface pb-safe ${
+            portalExpanded ? 'max-h-[54vh]' : 'max-h-[84px]'
+          }`}
+        >
+          {/* 头部：缩略图 + 词条名 + 展开/收起 */}
+          <div
+            onClick={() => setPortalExpanded((v) => !v)}
+            className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              {/* 词条缩略图：维基真实图 > 书封 > 学者肖像 > 徽章 */}
+              {wikiData?.thumbnailUrl ? (
+                <img
+                  src={wikiData.thumbnailUrl}
+                  alt={cleanTerm}
+                  className="h-12 w-12 shrink-0 rounded-xl border border-paper-border object-cover object-top shadow-sm dark:border-night-border"
+                />
+              ) : selectedMonograph ? (
+                <div className="scale-75 -mx-2 -my-4">
+                  <BookCoverArt
+                    title={selectedMonograph.title}
+                    author={selectedMonograph.author}
+                    publishYear={selectedMonograph.publishYear}
+                    discipline={selectedMonograph.discipline}
+                    accent={selectedMonograph.coverAccent}
+                    size="sm"
+                  />
+                </div>
+              ) : selectedNode.nodeType === 'person' ? (
+                <ScholarPortrait author={cleanTerm} size="sm" />
+              ) : (
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-serif text-base font-bold text-paper shadow-sm"
+                  style={{ backgroundColor: NODE_COLORS[selectedNode.nodeType] }}
+                >
+                  {cleanTerm.slice(0, 1)}
+                </div>
               )}
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[9px] font-bold text-paper"
+                    style={{ backgroundColor: NODE_COLORS[selectedNode.nodeType] }}
+                  >
+                    {NODE_LABELS[selectedNode.nodeType]}
+                  </span>
+                  {relatedEntity && (
+                    <span className="text-[10px] text-ink-subtle dark:text-night-muted">
+                      关联 {relatedEntity.count} 书
+                      {relatedEntity.totalMentions ? ` · 原著 ${relatedEntity.totalMentions} 次` : ''}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 truncate font-serif text-sm font-bold text-ink dark:text-night-text">
+                  {selectedNode.label}
+                </p>
+              </div>
             </div>
 
-            {selectedNode.nodeType === 'monograph' &&
-              selectedNode.monographId &&
-              selectedNode.monographId !== monograph.id && (
-                <button
-                  type="button"
-                  onClick={() => onJumpToMonograph(selectedNode.monographId!)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-cinnabar px-3 py-1.5 text-xs font-medium text-paper"
-                >
-                  进入精读
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
+            <button
+              type="button"
+              className="rounded-lg p-1.5 text-ink-subtle hover:bg-paper-warm dark:hover:bg-night-elevated"
+              aria-label={portalExpanded ? '收起词条' : '展开词条'}
+            >
+              {portalExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+            </button>
           </div>
+
+          {/* 展开区：百科简介 + 精读归档 + 相关笔记 + 外部权威传送门 */}
+          {portalExpanded && (
+            <div className="flex-1 space-y-3.5 overflow-y-auto border-t border-paper-border/70 px-4 py-3 dark:border-night-border">
+              {/* 1. 实时百科简介卡片 */}
+              <div className="rounded-xl bg-paper-warm/70 p-3 text-xs leading-relaxed text-ink/90 dark:bg-night-elevated/70 dark:text-night-text/90">
+                {wikiLoading ? (
+                  <div className="flex items-center gap-1.5 text-ink-subtle">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    正在检索权威百科词条…
+                  </div>
+                ) : wikiData?.extract ? (
+                  <p className="line-clamp-3 font-serif">{wikiData.extract}</p>
+                ) : selectedMonograph ? (
+                  <p className="line-clamp-3 font-serif">{selectedMonograph.thesisStatement}</p>
+                ) : relatedEntity?.relationNotes[0] ? (
+                  <p className="line-clamp-3 font-serif">{relatedEntity.relationNotes[0].note}</p>
+                ) : (
+                  <p className="text-ink-subtle">点击下方外部权威传送门即可查阅完整百科资料。</p>
+                )}
+              </div>
+
+              {/* 2. 外部权威学术传送门（维基百科 / Google / Google 学术 / 斯坦福哲学百科） */}
+              {externalLinks && (
+                <div>
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-ink-subtle dark:text-night-muted">
+                    外部权威百科与学术检索
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <a
+                      href={wikiData?.pageUrl || externalLinks.wikipedia}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1 rounded-lg border border-paper-border bg-paper py-1.5 text-[11px] font-medium text-ink hover:border-cinnabar dark:border-night-border dark:bg-night dark:text-night-text"
+                    >
+                      维基百科
+                      <ExternalLink className="h-3 w-3 opacity-60" />
+                    </a>
+                    <a
+                      href={externalLinks.google}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1 rounded-lg border border-paper-border bg-paper py-1.5 text-[11px] font-medium text-ink hover:border-cinnabar dark:border-night-border dark:bg-night dark:text-night-text"
+                    >
+                      Google 搜索
+                      <ExternalLink className="h-3 w-3 opacity-60" />
+                    </a>
+                    <a
+                      href={externalLinks.scholar}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1 rounded-lg border border-paper-border bg-paper py-1.5 text-[11px] font-medium text-ultramarine hover:border-ultramarine dark:border-night-border dark:bg-night dark:text-blue-300"
+                    >
+                      Google 学术
+                      <ExternalLink className="h-3 w-3 opacity-60" />
+                    </a>
+                    <a
+                      href={externalLinks.sep}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1 rounded-lg border border-paper-border bg-paper py-1.5 text-[11px] font-medium text-cinnabar hover:border-cinnabar dark:border-night-border dark:bg-night dark:text-[#E28A77]"
+                    >
+                      斯坦福百科
+                      <ExternalLink className="h-3 w-3 opacity-60" />
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. 书库精读归档直达 */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-ink-subtle dark:text-night-muted">
+                    <BookOpen className="h-3 w-3 text-cinnabar" />
+                    精读归档著作
+                  </p>
+                  {selectedNode.nodeType === 'book' && !titleSet.has(cleanTerm) && (
+                    <button
+                      type="button"
+                      onClick={() => onGenerateBook(cleanTerm)}
+                      className="inline-flex items-center gap-1 rounded-md bg-cinnabar px-2 py-0.5 text-[10px] font-medium text-paper"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      AI 精读此书
+                    </button>
+                  )}
+                </div>
+
+                {selectedMonograph ? (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToMonograph(selectedMonograph.id)}
+                    className="flex w-full items-center justify-between rounded-xl border border-cinnabar/35 bg-cinnabar/10 px-3 py-2 text-left text-xs font-semibold text-cinnabar dark:text-[#E28A77]"
+                  >
+                    <span>进入《{selectedMonograph.title}》精读详情</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                ) : relatedEntity ? (
+                  <div className="space-y-1.5">
+                    {relatedEntity.relationNotes.map((rn, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => onJumpToMonograph(rn.monographId)}
+                        className="flex w-full items-start justify-between gap-2 rounded-xl border border-paper-border bg-paper px-3 py-2 text-left transition hover:border-cinnabar/50 dark:border-night-border dark:bg-night"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-serif text-xs font-bold text-ink dark:text-night-text">
+                            《{rn.monographTitle}》
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-muted dark:text-night-muted">
+                            {rn.note}
+                          </p>
+                        </div>
+                        <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cinnabar" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* 4. 我的相关笔记直达 */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-ink-subtle dark:text-night-muted">
+                    <NotebookPen className="h-3 w-3 text-ultramarine dark:text-blue-300" />
+                    我的相关笔记 ({matchingNotes.length})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onCreateNoteForEntity(cleanTerm)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-ultramarine dark:text-blue-300"
+                  >
+                    <Plus className="h-3 w-3" />
+                    写双链笔记
+                  </button>
+                </div>
+
+                {matchingNotes.length === 0 ? (
+                  <p className="text-[11px] text-ink-subtle dark:text-night-muted">
+                    暂无包含「{cleanTerm}」的笔记，点击右侧「写双链笔记」可自动建立 `[[{cleanTerm}]]` 关联。
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {matchingNotes.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => onOpenNote(n)}
+                        className="flex w-full items-start justify-between gap-2 rounded-xl border border-paper-border bg-paper px-3 py-2 text-left transition hover:border-ultramarine/50 dark:border-night-border dark:bg-night"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-serif text-xs font-semibold text-ink dark:text-night-text">
+                            {n.title}
+                          </p>
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-muted dark:text-night-muted">
+                            《{n.monographTitle}》 · {n.content}
+                          </p>
+                        </div>
+                        <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ultramarine dark:text-blue-300" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

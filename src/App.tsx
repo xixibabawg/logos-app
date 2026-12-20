@@ -782,6 +782,7 @@ export function App() {
           chatMessages={chatMessages.filter((m) => m.monographId === activeMonograph.id)}
           bookEntities={entityIndex.byMonograph[activeMonograph.id] || []}
           allEntities={entityIndex.allEntities}
+          allNotes={notes}
           quizCards={activeBookQuizzes}
           hasLocalBook={Boolean(activeMonograph.hasLocalBook)}
           fullTextContext={{
@@ -846,6 +847,25 @@ export function App() {
             setQuizCards((prev) => [...prev, ...cards]);
           }}
           onJumpToMonograph={(mid) => setActiveMonographId(mid)}
+          onOpenNote={(note) => {
+            const targetBook =
+              monographs.find((m) => m.id === note.monographId) || activeMonograph;
+            setNoteDrawerState({
+              open: true,
+              monograph: targetBook,
+              preset: { editingNote: note },
+            });
+          }}
+          onCreateNoteForEntity={(entityLabel) => {
+            setNoteDrawerState({
+              open: true,
+              monograph: activeMonograph,
+              preset: {
+                sectionRef: `图谱词条 · [[${entityLabel}]]`,
+                title: `关于「${entityLabel}」的思考`,
+              },
+            });
+          }}
           onGenerateBook={(bookTitle) =>
             setGenerateState({ open: true, preset: { title: bookTitle }, initialMode: 'specific' })
           }

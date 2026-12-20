@@ -165,12 +165,23 @@ export const NoteDrawer: React.FC<NoteDrawerProps> = ({
                 </div>
               )}
 
-              {/* Markdown 编辑/预览切换 */}
+              {/* Markdown 编辑/预览切换 + 一键插入 [[双链]] */}
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[11px] text-ink-subtle dark:text-night-muted">
-                    支持 Markdown 语法（**加粗**、&gt; 引用、- 列表）
-                  </span>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-ink-subtle dark:text-night-muted">
+                      Markdown 语法
+                    </span>
+                    {!previewMd && (
+                      <button
+                        type="button"
+                        onClick={() => setContent((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}[[词条]]`)}
+                        className="rounded-md border border-cinnabar/35 bg-cinnabar/10 px-2 py-0.5 text-[10px] font-medium text-cinnabar dark:text-[#E28A77]"
+                      >
+                        + 插入 [[双链]]
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setPreviewMd((v) => !v)}
