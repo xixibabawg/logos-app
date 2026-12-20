@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowRight, Maximize2 } from 'lucide-react';
 import { AggregatedEntity, Monograph } from '../../types';
 import { GraphNode, buildKnowledgeGraphData } from '../../services/knowledgeGraph';
 
@@ -24,6 +24,12 @@ const NODE_LABELS: Record<GraphNode['nodeType'], string> = {
   book: '延伸著作',
 };
 
+function getTouchDistance(t1: React.Touch, t2: React.Touch): number {
+  const dx = t1.clientX - t2.clientX;
+  const dy = t1.clientY - t2.clientY;
+  return Math.hypot(dx, dy);
+}
+
 export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
   monograph,
   allMonographs,
@@ -32,7 +38,29 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
 }) => {
   const [scope, setScope] = useState<'book' | 'library'>('library');
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(`m:${monograph.id}`);
+
+  // 手势状态引用（避免高频重渲染卡顿）
+  const gestureRef = useRef<{
+    mode: 'none' | 'pan' | 'pinch';
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    startDist: number;
+    startZoom: number;
+    moved: boolean;
+  }>({
+    mode: 'none',
+    startX: 0,
+    startY: 0,
+    startPanX: 0,
+    startPanY: 0,
+    startDist: 0,
+    startZoom: 1,
+    moved: false,
+  });
 
   const { nodes, edges } = useMemo(
     () =>
@@ -62,14 +90,108 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
     return allEntities.find((e) => e.key === selectedNode.id) || null;
   }, [selectedNode, allEntities]);
 
+  const resetView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  // ============== 移动端双指捏合缩放 + 单指拖拽 ==============
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      gestureRef.current = {
+        mode: 'pinch',
+        startX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+        startY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        startDist: dist,
+        startZoom: zoom,
+        moved: true,
+      };
+    } else if (e.touches.length === 1) {
+      gestureRef.current = {
+        mode: 'pan',
+        startX: e.touches[0].clientX,
+        startY: e.touches[0].clientY,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        startDist: 0,
+        startZoom: zoom,
+        moved: false,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (g.mode === 'pinch' && e.touches.length === 2) {
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (g.startDist > 0) {
+        const nextZoom = Math.min(2.6, Math.max(0.55, g.startZoom * (dist / g.startDist)));
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        setZoom(nextZoom);
+        setPan({
+          x: g.startPanX + (midX - g.startX),
+          y: g.startPanY + (midY - g.startY),
+        });
+      }
+    } else if (g.mode === 'pan' && e.touches.length === 1) {
+      const dx = e.touches[0].clientX - g.startX;
+      const dy = e.touches[0].clientY - g.startY;
+      if (Math.hypot(dx, dy) > 5) g.moved = true;
+      setPan({ x: g.startPanX + dx, y: g.startPanY + dy });
+    }
+  };
+
+  const handleTouchEnd = () => {
+    gestureRef.current.mode = 'none';
+  };
+
+  // ============== 桌面端鼠标拖拽 + 滚轮缩放 ==============
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    gestureRef.current = {
+      mode: 'pan',
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: pan.x,
+      startPanY: pan.y,
+      startDist: 0,
+      startZoom: zoom,
+      moved: false,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (g.mode !== 'pan') return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (Math.hypot(dx, dy) > 5) g.moved = true;
+    setPan({ x: g.startPanX + dx, y: g.startPanY + dy });
+  };
+
+  const handleMouseUp = () => {
+    gestureRef.current.mode = 'none';
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    setZoom((z) => Math.min(2.6, Math.max(0.55, +(z * factor).toFixed(3))));
+  };
+
   return (
     <div className="flex h-full flex-col">
-      {/* 顶部切换与缩放 */}
+      {/* 顶部切换与极简复位 */}
       <div className="flex items-center justify-between border-b border-paper-border px-4 py-2.5 dark:border-night-border">
         <div className="flex rounded-lg bg-paper-warm p-0.5 text-[11px] dark:bg-night-elevated">
           <button
             type="button"
-            onClick={() => setScope('library')}
+            onClick={() => {
+              setScope('library');
+              resetView();
+            }}
             className={`rounded-md px-2.5 py-1 font-medium ${
               scope === 'library'
                 ? 'bg-paper-card text-cinnabar shadow-sm dark:bg-night-surface dark:text-[#E28A77]'
@@ -80,7 +202,10 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setScope('book')}
+            onClick={() => {
+              setScope('book');
+              resetView();
+            }}
             className={`rounded-md px-2.5 py-1 font-medium ${
               scope === 'book'
                 ? 'bg-paper-card text-ink shadow-sm dark:bg-night-surface dark:text-night-text'
@@ -91,53 +216,56 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.15).toFixed(2)))}
-            className="rounded-lg border border-paper-border p-1.5 text-ink-muted dark:border-night-border dark:text-night-muted"
-            aria-label="缩小"
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom(1)}
-            className="rounded-lg border border-paper-border p-1.5 text-ink-muted dark:border-night-border dark:text-night-muted"
-            aria-label="重置"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
-            className="rounded-lg border border-paper-border p-1.5 text-ink-muted dark:border-night-border dark:text-night-muted"
-            aria-label="放大"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
+        <button
+          type="button"
+          onClick={resetView}
+          className="inline-flex items-center gap-1 rounded-lg border border-paper-border px-2.5 py-1 text-[11px] text-ink-muted hover:text-ink dark:border-night-border dark:text-night-muted"
+          title="复位图谱视角"
+        >
+          <Maximize2 className="h-3 w-3" />
+          <span>{Math.round(zoom * 100)}%</span>
+        </button>
+      </div>
+
+      {/* 图例与手势提示 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[10px] text-ink-subtle dark:text-night-muted">
+        <div className="flex flex-wrap items-center gap-3">
+          {(Object.keys(NODE_COLORS) as GraphNode['nodeType'][]).map((t) => (
+            <span key={t} className="inline-flex items-center gap-1">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: NODE_COLORS[t] }}
+              />
+              {NODE_LABELS[t]}
+            </span>
+          ))}
         </div>
+        <span className="opacity-75">双指捏合缩放 · 单指自由拖拽</span>
       </div>
 
-      {/* 图例 */}
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px] text-ink-subtle dark:text-night-muted">
-        {(Object.keys(NODE_COLORS) as GraphNode['nodeType'][]).map((t) => (
-          <span key={t} className="inline-flex items-center gap-1">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: NODE_COLORS[t] }}
-            />
-            {NODE_LABELS[t]}
-          </span>
-        ))}
-      </div>
-
-      {/* SVG 交互式星丛图谱画布 */}
-      <div className="relative flex-1 overflow-auto bg-paper-warm/40 dark:bg-night-surface/50">
+      {/* 原生手势交互画布 */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        onWheel={handleWheel}
+        onDoubleClick={resetView}
+        className="relative flex-1 cursor-grab overflow-hidden bg-paper-warm/40 active:cursor-grabbing dark:bg-night-surface/50"
+        style={{ touchAction: 'none' }}
+      >
         <svg
           viewBox="0 0 600 460"
-          className="h-full w-full min-h-[320px] select-none transition-transform duration-200"
-          style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+          className="h-full w-full min-h-[320px] select-none"
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transformOrigin: 'center center',
+            willChange: 'transform',
+          }}
         >
           {/* 连线 */}
           {edges.map((edge, idx) => {
@@ -172,7 +300,12 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
             return (
               <g
                 key={node.id}
-                onClick={() => setSelectedNodeId(node.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!gestureRef.current.moved) {
+                    setSelectedNodeId(node.id);
+                  }
+                }}
                 className="cursor-pointer"
                 style={{ opacity: isDimmed ? 0.25 : 1 }}
               >
