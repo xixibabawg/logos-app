@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">格致 · Logos</string>
+    <string name="title_activity_main">格致 · Logos</string>
+    <string name="package_name">com.logos.gezhi</string>
+    <string name="custom_url_scheme">com.logos.gezhi</string>
+</resources>

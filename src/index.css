@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+}
+
+.pt-safe {
+  padding-top: var(--safe-top);
+}
+
+.pb-safe {
+  padding-bottom: var(--safe-bottom);
+}
+
+.bottom-nav-offset {
+  padding-bottom: calc(4.75rem + var(--safe-bottom));
+}
+
+/* 学术出版级正文排版 */
+.academic-prose {
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+  line-height: 1.85;
+  letter-spacing: 0.015em;
+  text-align: justify;
+  word-break: break-word;
+}
+
+.academic-prose h1,
+.academic-prose h2,
+.academic-prose h3,
+.academic-prose h4 {
+  font-family: "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-top: 1.75em;
+  margin-bottom: 0.7em;
+  line-height: 1.4;
+}
+
+.academic-prose h2 {
+  font-size: 1.25rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(140, 59, 43, 0.22);
+}
+
+.academic-prose h3 {
+  font-size: 1.08rem;
+}
+
+.academic-prose p {
+  margin-bottom: 1.15em;
+  text-indent: 0;
+}
+
+.academic-prose blockquote {
+  border-left: 3px solid #8c3b2b;
+  padding: 0.65rem 1rem;
+  margin: 1.25rem 0;
+  background-color: rgba(140, 59, 43, 0.045);
+  border-radius: 0 0.375rem 0.375rem 0;
+  font-style: normal;
+}
+
+.dark .academic-prose blockquote {
+  border-left-color: #c76956;
+  background-color: rgba(199, 105, 86, 0.08);
+}
+
+.academic-prose ul,
+.academic-prose ol {
+  padding-left: 1.35rem;
+  margin-bottom: 1.15em;
+}
+
+.academic-prose li {
+  margin-bottom: 0.45em;
+}
+
+.academic-prose strong {
+  font-weight: 700;
+}
+
+.academic-prose hr {
+  border: 0;
+  border-top: 1px solid rgba(138, 131, 119, 0.28);
+  margin: 1.75rem 0;
+}
+
+/* 隐藏横向滚动条但保持滑动流畅 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

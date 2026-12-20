@@ -1,0 +1,532 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import {
+  AIConfig,
+  BookFile,
+  BookHighlight,
+  BookSourceMirror,
+  CanonEntry,
+  ClassicQuote,
+  DeepDiveModuleKey,
+  Monograph,
+  ReaderPreferences,
+  ReadingNote,
+  TabKey,
+} from './types';
+import {
+  DEFAULT_AI_CONFIG,
+  DEFAULT_READER_PREFS,
+  DEFAULT_SOURCE_MIRRORS,
+  db,
+  getSetting,
+  initializeDatabase,
+  setSetting,
+} from './db/database';
+import { calculateReadingProgress } from './utils/format';
+import { BottomNav } from './components/BottomNav';
+import { DailyDispatch } from './components/DailyDispatch';
+import { LibraryView } from './components/LibraryView';
+import { MonographDeepDive } from './components/MonographDeepDive';
+import { ReaderModal } from './components/ReaderModal';
+import { SourceBridgeModal } from './components/SourceBridgeModal';
+import { NoteDrawer } from './components/NoteDrawer';
+import { NotesLibrary } from './components/NotesLibrary';
+import { GenerateModal } from './components/GenerateModal';
+import { QuoteCardModal } from './components/QuoteCardModal';
+import { SettingsView } from './components/SettingsView';
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabKey>('daily');
+  const [isDark, setIsDark] = useState(false);
+
+  const [monographs, setMonographs] = useState<Monograph[]>([]);
+  const [notes, setNotes] = useState<ReadingNote[]>([]);
+  const [aiConfig, setAiConfig] = useState<AIConfig>(DEFAULT_AI_CONFIG);
+  const [mirrors, setMirrors] = useState<BookSourceMirror[]>(DEFAULT_SOURCE_MIRRORS);
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(DEFAULT_READER_PREFS);
+
+  // 当前打开的详情页与浮层状态
+  const [activeMonographId, setActiveMonographId] = useState<string | null>(null);
+  const [activeBookFile, setActiveBookFile] = useState<BookFile | null>(null);
+  const [activeHighlights, setActiveHighlights] = useState<BookHighlight[]>([]);
+  const [showReader, setShowReader] = useState(false);
+  const [showSourceBridge, setShowSourceBridge] = useState(false);
+
+  const [noteDrawerState, setNoteDrawerState] = useState<{
+    open: boolean;
+    monograph: Monograph | null;
+    preset?: {
+      editingNote?: ReadingNote;
+      sectionRef?: string;
+      quoteRef?: string;
+      title?: string;
+    };
+  }>({ open: false, monograph: null });
+
+  const [generateState, setGenerateState] = useState<{
+    open: boolean;
+    preset?: Partial<CanonEntry>;
+  }>({ open: false });
+
+  const [quoteCardState, setQuoteCardState] = useState<{
+    monograph: Monograph;
+    quote: ClassicQuote;
+  } | null>(null);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const lastBackPressRef = useRef<number>(0);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const reloadAll = useCallback(async () => {
+    const [mList, nList, cfg, mir, rPrefs, savedTheme] = await Promise.all([
+      db.monographs.toArray(),
+      db.notes.toArray(),
+      getSetting<AIConfig>('aiConfig', DEFAULT_AI_CONFIG),
+      getSetting<BookSourceMirror[]>('sourceMirrors', DEFAULT_SOURCE_MIRRORS),
+      getSetting<ReaderPreferences>('readerPrefs', DEFAULT_READER_PREFS),
+      getSetting<string>('theme', 'light'),
+    ]);
+    setMonographs(mList);
+    setNotes(nList);
+    setAiConfig(cfg);
+    setMirrors(mir);
+    setReaderPrefs(rPrefs);
+    setIsDark(savedTheme === 'dark');
+  }, []);
+
+  useEffect(() => {
+    initializeDatabase().then(async () => {
+      await reloadAll();
+      setReady(true);
+    });
+  }, [reloadAll]);
+
+  // 同步 HTML dark class 与安卓原生状态栏
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: isDark ? '#161615' : '#F9F7F2' }).catch(() => {});
+    }
+  }, [isDark]);
+
+  // 安卓物理/手势返回键分级拦截：关闭抽屉/弹窗 -> 退出阅读器 -> 退出详情页 -> 回到首页 -> 双击退出应用
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+
+    CapacitorApp.addListener('backButton', () => {
+      if (quoteCardState) {
+        setQuoteCardState(null);
+        return;
+      }
+      if (generateState.open) {
+        setGenerateState({ open: false });
+        return;
+      }
+      if (noteDrawerState.open) {
+        setNoteDrawerState({ open: false, monograph: null });
+        return;
+      }
+      if (showSourceBridge) {
+        setShowSourceBridge(false);
+        return;
+      }
+      if (showReader) {
+        setShowReader(false);
+        return;
+      }
+      if (activeMonographId) {
+        setActiveMonographId(null);
+        return;
+      }
+      if (activeTab !== 'daily') {
+        setActiveTab('daily');
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        CapacitorApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        showToast('再按一次返回键退出「格致 · Logos」');
+      }
+    }).then((h) => {
+      listenerHandle = h;
+    });
+
+    return () => {
+      listenerHandle?.remove();
+    };
+  }, [
+    quoteCardState,
+    generateState.open,
+    noteDrawerState.open,
+    showSourceBridge,
+    showReader,
+    activeMonographId,
+    activeTab,
+    showToast,
+  ]);
+
+  const activeMonograph = useMemo(
+    () => monographs.find((m) => m.id === activeMonographId) || null,
+    [monographs, activeMonographId]
+  );
+
+  const notesCountByBook = useMemo(() => {
+    const map: Record<string, number> = {};
+    notes.forEach((n) => {
+      map[n.monographId] = (map[n.monographId] || 0) + 1;
+    });
+    return map;
+  }, [notes]);
+
+  const handleToggleTheme = async () => {
+    const next = !isDark;
+    setIsDark(next);
+    await setSetting('theme', next ? 'dark' : 'light');
+  };
+
+  const handleMarkModuleRead = async (moduleKey: DeepDiveModuleKey) => {
+    if (!activeMonograph) return;
+    if (activeMonograph.readModules.includes(moduleKey)) return;
+    const readModules = [...activeMonograph.readModules, moduleKey];
+    const readingProgress = calculateReadingProgress(readModules);
+    await db.monographs.update(activeMonograph.id, { readModules, readingProgress });
+    setMonographs((prev) =>
+      prev.map((m) =>
+        m.id === activeMonograph.id ? { ...m, readModules, readingProgress } : m
+      )
+    );
+  };
+
+  const handleOpenOriginalText = async () => {
+    if (!activeMonograph) return;
+    const file = await db.bookFiles.get(activeMonograph.id);
+    if (file) {
+      const hls = await db.highlights
+        .where('monographId')
+        .equals(activeMonograph.id)
+        .toArray();
+      setActiveBookFile(file);
+      setActiveHighlights(hls);
+      setShowReader(true);
+    } else {
+      setShowSourceBridge(true);
+    }
+  };
+
+  const handleImportLocalFile = async (file: File) => {
+    if (!activeMonograph) return;
+    const buffer = await file.arrayBuffer();
+    const fileType: 'epub' | 'pdf' = file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'epub';
+    const record: BookFile = {
+      monographId: activeMonograph.id,
+      fileName: file.name,
+      fileType,
+      data: buffer,
+      fileSize: file.size,
+      addedAt: Date.now(),
+      progressPercent: 0,
+    };
+    await db.bookFiles.put(record);
+    await db.monographs.update(activeMonograph.id, { hasLocalBook: true });
+    setMonographs((prev) =>
+      prev.map((m) => (m.id === activeMonograph.id ? { ...m, hasLocalBook: true } : m))
+    );
+    setActiveBookFile(record);
+    setActiveHighlights([]);
+    setShowSourceBridge(false);
+    setShowReader(true);
+    showToast(`已成功导入并绑定 ${file.name}`);
+  };
+
+  const handleSaveNote = async (
+    payload: Omit<ReadingNote, 'id' | 'createdAt' | 'updatedAt'>,
+    editingId?: string
+  ) => {
+    const now = Date.now();
+    if (editingId) {
+      await db.notes.update(editingId, { ...payload, updatedAt: now });
+      setNotes((prev) =>
+        prev.map((n) => (n.id === editingId ? { ...n, ...payload, updatedAt: now } : n))
+      );
+      showToast('笔记已更新');
+    } else {
+      const newNote: ReadingNote = {
+        ...payload,
+        id: `note-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.notes.put(newNote);
+      setNotes((prev) => [newNote, ...prev]);
+      showToast('笔记已保存至本地笔记库');
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    await db.notes.delete(noteId);
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    showToast('笔记已删除');
+  };
+
+  const handleDeleteMonograph = async (id: string) => {
+    await db.transaction('rw', db.monographs, db.bookFiles, db.highlights, async () => {
+      await db.monographs.delete(id);
+      await db.bookFiles.delete(id);
+      await db.highlights.where('monographId').equals(id).delete();
+    });
+    setMonographs((prev) => prev.filter((m) => m.id !== id));
+    showToast('已从书库移除');
+  };
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-paper text-ink dark:bg-night dark:text-night-text">
+        <span className="font-serif text-3xl font-bold tracking-[0.2em]">格致</span>
+        <span className="mt-1 font-display text-sm italic text-cinnabar">Logos · 正在载入学术书库</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-paper text-ink transition-colors dark:bg-night dark:text-night-text">
+      {/* 详情页视图优先渲染 */}
+      {activeMonograph ? (
+        <MonographDeepDive
+          monograph={activeMonograph}
+          bookNotesCount={notesCountByBook[activeMonograph.id] || 0}
+          onBack={() => setActiveMonographId(null)}
+          onMarkModuleRead={handleMarkModuleRead}
+          onOpenOriginalText={handleOpenOriginalText}
+          onOpenNoteDrawer={(preset) =>
+            setNoteDrawerState({ open: true, monograph: activeMonograph, preset })
+          }
+          onOpenQuoteCard={(quote) =>
+            setQuoteCardState({ monograph: activeMonograph, quote })
+          }
+        />
+      ) : (
+        <div className="pt-safe bottom-nav-offset">
+          {activeTab === 'daily' && (
+            <DailyDispatch
+              monographs={monographs}
+              notesCountByBook={notesCountByBook}
+              isDark={isDark}
+              onToggleTheme={handleToggleTheme}
+              onSelectMonograph={(m) => setActiveMonographId(m.id)}
+              onOpenGenerate={(preset) => setGenerateState({ open: true, preset })}
+            />
+          )}
+
+          {activeTab === 'library' && (
+            <LibraryView
+              monographs={monographs}
+              onSelectMonograph={(m) => setActiveMonographId(m.id)}
+              onDeleteMonograph={handleDeleteMonograph}
+              onOpenGenerate={(preset) => setGenerateState({ open: true, preset })}
+            />
+          )}
+
+          {activeTab === 'notes' && (
+            <NotesLibrary
+              notes={notes}
+              monographs={monographs}
+              onEditNote={(note) => {
+                const targetBook = monographs.find((m) => m.id === note.monographId);
+                if (targetBook) {
+                  setNoteDrawerState({
+                    open: true,
+                    monograph: targetBook,
+                    preset: { editingNote: note },
+                  });
+                }
+              }}
+              onDeleteNote={handleDeleteNote}
+              onJumpToMonograph={(mid) => setActiveMonographId(mid)}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              aiConfig={aiConfig}
+              mirrors={mirrors}
+              isDark={isDark}
+              onSaveAIConfig={async (cfg) => {
+                setAiConfig(cfg);
+                await setSetting('aiConfig', cfg);
+              }}
+              onSaveMirrors={async (next) => {
+                setMirrors(next);
+                await setSetting('sourceMirrors', next);
+              }}
+              onToggleTheme={handleToggleTheme}
+              onDataRestored={reloadAll}
+              onToast={showToast}
+            />
+          )}
+
+          <BottomNav
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            notesCount={notes.length}
+          />
+        </div>
+      )}
+
+      {/* 原著获取中心 */}
+      {showSourceBridge && activeMonograph && (
+        <SourceBridgeModal
+          monograph={activeMonograph}
+          mirrors={mirrors}
+          onClose={() => setShowSourceBridge(false)}
+          onImportLocalFile={handleImportLocalFile}
+          onGoSettings={() => {
+            setActiveMonographId(null);
+            setActiveTab('settings');
+          }}
+        />
+      )}
+
+      {/* 内置电子书阅读器 */}
+      {showReader && activeMonograph && activeBookFile && (
+        <ReaderModal
+          monograph={activeMonograph}
+          bookFile={activeBookFile}
+          highlights={activeHighlights}
+          preferences={readerPrefs}
+          onUpdatePreferences={async (prefs) => {
+            setReaderPrefs(prefs);
+            await setSetting('readerPrefs', prefs);
+          }}
+          onSaveLocation={async (lastLocation, progressPercent) => {
+            await db.bookFiles.update(activeBookFile.monographId, {
+              lastLocation,
+              progressPercent,
+            });
+          }}
+          onAddHighlight={async (h) => {
+            const newH: BookHighlight = {
+              ...h,
+              id: `hl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              createdAt: Date.now(),
+            };
+            await db.highlights.put(newH);
+            setActiveHighlights((prev) => [...prev, newH]);
+            showToast('已添加原著高亮划线');
+            return newH;
+          }}
+          onRemoveBookFile={async () => {
+            await db.bookFiles.delete(activeMonograph.id);
+            await db.monographs.update(activeMonograph.id, { hasLocalBook: false });
+            setMonographs((prev) =>
+              prev.map((m) =>
+                m.id === activeMonograph.id ? { ...m, hasLocalBook: false } : m
+              )
+            );
+            setActiveBookFile(null);
+            showToast('已解除本地原著绑定');
+          }}
+          onCreateNoteFromSelection={(selectedText, chapterLabel) => {
+            setNoteDrawerState({
+              open: true,
+              monograph: activeMonograph,
+              preset: {
+                sectionRef: chapterLabel,
+                quoteRef: selectedText,
+                title: `原著摘录 · ${activeMonograph.title}`,
+              },
+            });
+          }}
+          onClose={() => setShowReader(false)}
+        />
+      )}
+
+      {/* 沉浸式笔记抽屉 */}
+      {noteDrawerState.open && noteDrawerState.monograph && (
+        <NoteDrawer
+          monograph={noteDrawerState.monograph}
+          existingNotes={notes.filter(
+            (n) => n.monographId === noteDrawerState.monograph?.id
+          )}
+          initialPreset={noteDrawerState.preset}
+          onSaveNote={handleSaveNote}
+          onDeleteNote={handleDeleteNote}
+          onClose={() => setNoteDrawerState({ open: false, monograph: null })}
+        />
+      )}
+
+      {/* AI 生成新书面板 */}
+      {generateState.open && (
+        <GenerateModal
+          aiConfig={aiConfig}
+          preset={generateState.preset}
+          onClose={() => setGenerateState({ open: false })}
+          onSuccess={async (newMono) => {
+            await db.monographs.put(newMono);
+            setMonographs((prev) => [newMono, ...prev]);
+            setGenerateState({ open: false });
+            setActiveMonographId(newMono.id);
+            showToast(`《${newMono.title}》精读档案已生成并入库`);
+          }}
+          onGoSettings={() => {
+            setActiveMonographId(null);
+            setActiveTab('settings');
+          }}
+        />
+      )}
+
+      {/* 金句卡片弹窗 */}
+      {quoteCardState && (
+        <QuoteCardModal
+          monograph={quoteCardState.monograph}
+          quote={quoteCardState.quote}
+          onClose={() => setQuoteCardState(null)}
+          onSaveToNote={(quote) => {
+            setNoteDrawerState({
+              open: true,
+              monograph: quoteCardState.monograph,
+              preset: {
+                sectionRef: quote.chapter,
+                quoteRef: quote.text,
+                title: `金句随感 · ${quote.chapter}`,
+              },
+            });
+          }}
+        />
+      )}
+
+      {/* 全局 Toast 反馈 */}
+      {toast && (
+        <div
+          className="fixed left-1/2 top-5 z-[60] -translate-x-1/2 rounded-full bg-ink/95 px-4 py-2 text-xs font-medium text-paper shadow-lg dark:bg-night-text dark:text-night"
+          style={{ marginTop: 'var(--safe-top)' }}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

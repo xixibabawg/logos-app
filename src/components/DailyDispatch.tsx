@@ -1,0 +1,355 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  BookMarked,
+  Calendar,
+  Clock,
+  Filter,
+  NotebookPen,
+  Sparkles,
+  Sun,
+  Moon,
+} from 'lucide-react';
+import { ALL_DISCIPLINES, CanonEntry, Discipline, Monograph } from '../types';
+import {
+  formatChineseDate,
+  getRecommendedCanonForToday,
+  getTodayDateStr,
+  selectTodayMonograph,
+} from '../services/dailyScheduler';
+import { getAccentClasses } from '../utils/format';
+
+interface DailyDispatchProps {
+  monographs: Monograph[];
+  notesCountByBook: Record<string, number>;
+  isDark: boolean;
+  onToggleTheme: () => void;
+  onSelectMonograph: (monograph: Monograph) => void;
+  onOpenGenerate: (preset?: Partial<CanonEntry>) => void;
+}
+
+export const DailyDispatch: React.FC<DailyDispatchProps> = ({
+  monographs,
+  notesCountByBook,
+  isDark,
+  onToggleTheme,
+  onSelectMonograph,
+  onOpenGenerate,
+}) => {
+  const [selectedDiscipline, setSelectedDiscipline] = useState<Discipline | '全部'>('全部');
+  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+
+  const todayStr = getTodayDateStr();
+  const todayHero = useMemo(() => selectTodayMonograph(monographs), [monographs]);
+  const recommendedCanon = useMemo(() => getRecommendedCanonForToday(monographs), [monographs]);
+
+  const filteredArchive = useMemo(() => {
+    const sorted = [...monographs].sort((a, b) =>
+      b.dispatchDate.localeCompare(a.dispatchDate) || b.createdAt - a.createdAt
+    );
+    if (selectedDiscipline === '全部') return sorted;
+    return sorted.filter((m) => m.discipline === selectedDiscipline);
+  }, [monographs, selectedDiscipline]);
+
+  const calendarGroups = useMemo(() => {
+    const map = new Map<string, Monograph[]>();
+    filteredArchive.forEach((m) => {
+      const month = m.dispatchDate.slice(0, 7);
+      const list = map.get(month) || [];
+      list.push(m);
+      map.set(month, list);
+    });
+    return Array.from(map.entries());
+  }, [filteredArchive]);
+
+  const heroAccent = getAccentClasses(todayHero?.coverAccent);
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 pb-6 pt-3">
+      {/* 顶部刊头 */}
+      <header className="mb-5 flex items-end justify-between border-b border-paper-border pb-3.5 dark:border-night-border">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-serif text-2xl font-bold tracking-[0.14em] text-ink dark:text-night-text">
+              格致
+            </span>
+            <span className="font-display text-lg italic text-cinnabar dark:text-[#D97A66]">
+              Logos
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs tracking-wider text-ink-subtle dark:text-night-muted">
+            {formatChineseDate(todayStr)} · 每日跨学科经典精读
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-paper-border bg-paper-card text-ink-muted transition hover:text-ink dark:border-night-border dark:bg-night-surface dark:text-night-muted dark:hover:text-night-text"
+            aria-label="切换日夜模式"
+            title={isDark ? '切换日间纸质模式' : '切换夜间护眼模式'}
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenGenerate()}
+            className="flex items-center gap-1.5 rounded-full bg-cinnabar px-3.5 py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-cinnabar-light active:scale-95"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>生成新书</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 今日主推精读卡片 */}
+      {todayHero && (
+        <section className="mb-6">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinnabar dark:text-[#D97A66]">
+              TODAY&apos;S DISPATCH · 今日精读
+            </span>
+            <span className="text-[11px] text-ink-subtle dark:text-night-muted">
+              {todayHero.dispatchDate}
+            </span>
+          </div>
+
+          <article
+            onClick={() => onSelectMonograph(todayHero)}
+            className="group cursor-pointer overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-sm transition hover:shadow-md dark:border-night-border dark:bg-night-surface"
+          >
+            <div className={`h-1.5 w-full ${heroAccent.bar}`} />
+            <div className="p-5">
+              {/* 学科与元数据 */}
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${heroAccent.badge}`}>
+                  {todayHero.discipline}
+                </span>
+                <span className="text-xs text-ink-subtle dark:text-night-muted">
+                  {todayHero.publishYear}
+                </span>
+                {todayHero.hasLocalBook && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-900/10 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <BookMarked className="h-3 w-3" />
+                    已绑定原著
+                  </span>
+                )}
+              </div>
+
+              {/* 书名与作者 */}
+              <h1 className="font-serif text-2xl font-bold leading-snug text-ink group-hover:text-cinnabar dark:text-night-text dark:group-hover:text-[#D97A66]">
+                《{todayHero.title}》
+              </h1>
+              {todayHero.originalTitle && (
+                <p className="mt-1 font-display text-sm italic text-ink-subtle dark:text-night-muted">
+                  {todayHero.originalTitle}
+                </p>
+              )}
+              <p className="mt-2 text-sm font-medium text-ink-muted dark:text-night-text/80">
+                {todayHero.author}
+                {todayHero.authorOriginal ? ` (${todayHero.authorOriginal})` : ''}
+              </p>
+
+              {/* 一句话核心命题 */}
+              <div className="my-4 border-l-2 border-cinnabar/60 pl-3.5 dark:border-[#D97A66]/60">
+                <p className="font-serif text-[14.5px] leading-relaxed text-ink/90 dark:text-night-text/90">
+                  {todayHero.thesisStatement}
+                </p>
+              </div>
+
+              {/* 底部进度与入口 */}
+              <div className="mt-4 flex items-center justify-between border-t border-paper-border/80 pt-3.5 dark:border-night-border">
+                <div className="flex items-center gap-3.5 text-xs text-ink-subtle dark:text-night-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" />
+                    约 {todayHero.estimatedMinutes} 分钟
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <NotebookPen className="h-3.5 w-3.5" />
+                    {notesCountByBook[todayHero.id] || 0} 条笔记
+                  </span>
+                  <span>精读 {todayHero.readingProgress}%</span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-cinnabar dark:text-[#D97A66]">
+                  进入解构
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </div>
+
+              {/* 进度条 */}
+              <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-paper-warm dark:bg-night-elevated">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${heroAccent.bar}`}
+                  style={{ width: `${Math.max(4, todayHero.readingProgress)}%` }}
+                />
+              </div>
+            </div>
+          </article>
+        </section>
+      )}
+
+      {/* 每日经典推荐横幅（来自 54+ 候选池） */}
+      <section className="mb-6 rounded-xl border border-dashed border-paper-border bg-paper-warm/70 p-4 dark:border-night-border dark:bg-night-surface/60">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-ultramarine dark:text-blue-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>下一部经典推荐 · {recommendedCanon.discipline}</span>
+            </div>
+            <h3 className="mt-1 font-serif text-base font-bold text-ink dark:text-night-text">
+              《{recommendedCanon.title}》 · {recommendedCanon.author}（{recommendedCanon.publishYear}）
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
+              {recommendedCanon.tagline}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenGenerate(recommendedCanon)}
+            className="shrink-0 rounded-lg border border-ultramarine/30 bg-paper-card px-3 py-1.5 text-xs font-medium text-ultramarine transition hover:bg-ultramarine hover:text-paper dark:border-blue-400/30 dark:bg-night-elevated dark:text-blue-300"
+          >
+            AI 精读
+          </button>
+        </div>
+      </section>
+
+      {/* 历史推送与学科筛选 */}
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <Filter className="h-3.5 w-3.5 text-ink-subtle dark:text-night-muted" />
+            <h2 className="font-serif text-base font-bold text-ink dark:text-night-text">
+              精读归档
+            </h2>
+            <span className="text-xs text-ink-subtle dark:text-night-muted">
+              ({filteredArchive.length})
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setViewMode(viewMode === 'list' ? 'calendar' : 'list')}
+            className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper-card px-2.5 py-1 text-xs text-ink-muted dark:border-night-border dark:bg-night-surface dark:text-night-muted"
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            {viewMode === 'list' ? '按月日历' : '列表视图'}
+          </button>
+        </div>
+
+        {/* 学科筛选条 */}
+        <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1">
+          {(['全部', ...ALL_DISCIPLINES] as const).map((disc) => {
+            const active = selectedDiscipline === disc;
+            return (
+              <button
+                key={disc}
+                type="button"
+                onClick={() => setSelectedDiscipline(disc)}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs transition ${
+                  active
+                    ? 'bg-ink text-paper dark:bg-night-text dark:text-night font-medium'
+                    : 'border border-paper-border bg-paper-card text-ink-muted hover:border-ink-subtle dark:border-night-border dark:bg-night-surface dark:text-night-muted'
+                }`}
+              >
+                {disc}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 归档列表或月度日历分组 */}
+        {filteredArchive.length === 0 ? (
+          <div className="rounded-xl border border-paper-border bg-paper-card p-8 text-center dark:border-night-border dark:bg-night-surface">
+            <p className="font-serif text-sm text-ink-muted dark:text-night-muted">
+              当前学科下尚无已生成的精读著作。
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenGenerate(
+                  selectedDiscipline === '全部' ? undefined : { discipline: selectedDiscipline }
+                )
+              }
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-cinnabar px-4 py-2 text-xs font-medium text-paper"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              立即为「{selectedDiscipline}」生成一部经典
+            </button>
+          </div>
+        ) : viewMode === 'list' ? (
+          <div className="space-y-3">
+            {filteredArchive.map((item) => {
+              const acc = getAccentClasses(item.coverAccent);
+              return (
+                <article
+                  key={item.id}
+                  onClick={() => onSelectMonograph(item)}
+                  className="cursor-pointer rounded-xl border border-paper-border bg-paper-card p-4 transition hover:border-cinnabar/40 dark:border-night-border dark:bg-night-surface"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${acc.badge}`}>
+                        {item.discipline}
+                      </span>
+                      <span className="text-[11px] text-ink-subtle dark:text-night-muted">
+                        {item.dispatchDate}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-ink-subtle dark:text-night-muted">
+                      进度 {item.readingProgress}%
+                    </span>
+                  </div>
+                  <h3 className="mt-2 font-serif text-lg font-bold text-ink dark:text-night-text">
+                    《{item.title}》
+                  </h3>
+                  <p className="text-xs text-ink-muted dark:text-night-muted">
+                    {item.author} · {item.publishYear}
+                  </p>
+                  <p className="mt-2 line-clamp-2 font-serif text-xs leading-relaxed text-ink/80 dark:text-night-text/80">
+                    {item.thesisStatement}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {calendarGroups.map(([month, items]) => (
+              <div key={month} className="rounded-xl border border-paper-border bg-paper-card p-4 dark:border-night-border dark:bg-night-surface">
+                <h3 className="mb-3 border-b border-paper-border pb-2 font-serif text-sm font-bold text-cinnabar dark:border-night-border dark:text-[#D97A66]">
+                  {month.replace('-', ' 年 ')} 月
+                </h3>
+                <div className="space-y-2.5">
+                  {items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectMonograph(item)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-paper-warm dark:hover:bg-night-elevated"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper-warm font-serif text-xs font-bold text-ink dark:bg-night-elevated dark:text-night-text">
+                          {item.dispatchDate.slice(8, 10)}日
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-serif text-sm font-semibold text-ink dark:text-night-text">
+                            《{item.title}》
+                          </p>
+                          <p className="truncate text-[11px] text-ink-subtle dark:text-night-muted">
+                            {item.author} · {item.discipline}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-ink-subtle" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
