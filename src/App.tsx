@@ -346,14 +346,71 @@ export function App() {
 
   const handleImportLocalFile = async (file: File) => {
     if (!activeMonograph) return;
-    const buffer = await file.arrayBuffer();
-    const fileType: 'epub' | 'pdf' = file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'epub';
+
+    // 兼容 Android WebView + Google Drive content:// 虚拟流的双重读取
+    const readBuffer = async (f: File): Promise<ArrayBuffer> => {
+      try {
+        const buf = await f.arrayBuffer();
+        if (buf && buf.byteLength > 0) return buf;
+      } catch {
+        // 回退至 FileReader
+      }
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (reader.result instanceof ArrayBuffer && reader.result.byteLength > 0) {
+            resolve(reader.result);
+          } else {
+            reject(
+              new Error(
+                '读取到的文件内容为空。如果该文件位于 Google 云端硬盘，请先在云端硬盘中将其下载到手机本地后再导入。'
+              )
+            );
+          }
+        };
+        reader.onerror = () =>
+          reject(
+            new Error(
+              '无法从云端读取该文件，请检查网络或先将电子书下载至手机本地「下载」目录后再导入。'
+            )
+          );
+        reader.readAsArrayBuffer(f);
+      });
+    };
+
+    const buffer = await readBuffer(file);
+    const header = new Uint8Array(buffer.slice(0, 4));
+    const isPdfMagic =
+      header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46; // %PDF
+    const isZipMagic = header[0] === 0x50 && header[1] === 0x4b; // PK (EPUB 容器)
+
+    const lowerName = (file.name || '').toLowerCase();
+    const mime = (file.type || '').toLowerCase();
+
+    let fileType: 'epub' | 'pdf' | null = null;
+    if (isPdfMagic || lowerName.endsWith('.pdf') || mime.includes('pdf')) {
+      fileType = 'pdf';
+    } else if (isZipMagic || lowerName.endsWith('.epub') || mime.includes('epub')) {
+      fileType = 'epub';
+    }
+
+    if (!fileType) {
+      throw new Error(
+        `暂不支持该文件格式（${file.name || '未知文件'}），请选择有效的 EPUB 或 PDF 电子书。`
+      );
+    }
+
+    const displayName =
+      file.name && (lowerName.endsWith('.epub') || lowerName.endsWith('.pdf'))
+        ? file.name
+        : `${file.name || activeMonograph.title}.${fileType}`;
+
     const record: BookFile = {
       monographId: activeMonograph.id,
-      fileName: file.name,
+      fileName: displayName,
       fileType,
       data: buffer,
-      fileSize: file.size,
+      fileSize: buffer.byteLength,
       addedAt: Date.now(),
       progressPercent: 0,
     };
@@ -366,7 +423,7 @@ export function App() {
     setActiveHighlights([]);
     setShowSourceBridge(false);
     setShowReader(true);
-    showToast(`已成功导入并绑定 ${file.name}`);
+    showToast(`已成功导入并绑定 ${displayName}`);
   };
 
   const handleSaveNote = async (

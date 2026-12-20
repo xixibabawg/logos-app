@@ -60,18 +60,20 @@ export const SourceBridgeModal: React.FC<SourceBridgeModalProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // 重置 input 值，确保下次选择同一文件仍能触发 onChange
+    e.target.value = '';
     if (!file) return;
-    const lower = file.name.toLowerCase();
-    if (!lower.endsWith('.epub') && !lower.endsWith('.pdf')) {
-      setImportError('仅支持导入 .epub 或 .pdf 格式的电子书文件。');
-      return;
-    }
+
     setImportError(null);
     setImporting(true);
     try {
       await onImportLocalFile(file);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '导入电子书失败，请重试。');
+      setImportError(
+        err instanceof Error
+          ? err.message
+          : '无法读取该文件。若来自 Google 云端硬盘，请确认网络可访问云端，或先将该书下载至手机本地「下载」目录后再导入。'
+      );
     } finally {
       setImporting(false);
     }
@@ -123,11 +125,14 @@ export const SourceBridgeModal: React.FC<SourceBridgeModalProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".epub,.pdf,application/epub+zip,application/pdf"
+              accept="*/*"
               onChange={handleFileChange}
               className="hidden"
             />
           </div>
+          <p className="mt-2 text-[11px] text-ink-subtle dark:text-night-muted">
+            支持 EPUB / PDF（自动识别文件头，不依赖后缀；若从 Google 云端硬盘导入失败，请先下载到手机本地再选择）。
+          </p>
           {importError && <p className="mt-2 text-xs text-red-700 dark:text-red-400">{importError}</p>}
         </section>
 
