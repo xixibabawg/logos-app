@@ -3,6 +3,7 @@ import { BookMarked, CheckCircle2, Search, Sparkles, Trash2 } from 'lucide-react
 import { ALL_DISCIPLINES, CanonEntry, Discipline, Monograph } from '../types';
 import { CANON_POOL } from '../data/canonPool';
 import { getAccentClasses } from '../utils/format';
+import { BookCoverArt } from './visuals/BookCoverArt';
 
 interface LibraryViewProps {
   monographs: Monograph[];
@@ -136,50 +137,60 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div
                 key={item.id}
                 onClick={() => onSelectMonograph(item)}
-                className="cursor-pointer rounded-xl border border-paper-border bg-paper-card p-4 transition hover:border-cinnabar/40 dark:border-night-border dark:bg-night-surface"
+                className="flex cursor-pointer gap-3.5 rounded-xl border border-paper-border bg-paper-card p-3.5 transition hover:border-cinnabar/40 dark:border-night-border dark:bg-night-surface"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${acc.badge}`}>
-                      {item.discipline}
-                    </span>
-                    {item.isSeed && (
-                      <span className="rounded-full bg-paper-warm px-2 py-0.5 text-[10px] text-ink-subtle dark:bg-night-elevated dark:text-night-muted">
-                        内置典范
+                <BookCoverArt
+                  title={item.title}
+                  author={item.author}
+                  publishYear={item.publishYear}
+                  discipline={item.discipline}
+                  accent={item.coverAccent}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${acc.badge}`}>
+                        {item.discipline}
                       </span>
-                    )}
-                    {item.hasLocalBook && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-900/10 px-2 py-0.5 text-[10px] text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
-                        <BookMarked className="h-3 w-3" />
-                        原著已关联
-                      </span>
+                      {item.isSeed && (
+                        <span className="rounded-full bg-paper-warm px-2 py-0.5 text-[10px] text-ink-subtle dark:bg-night-elevated dark:text-night-muted">
+                          内置典范
+                        </span>
+                      )}
+                      {item.hasLocalBook && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-900/10 px-2 py-0.5 text-[10px] text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                          <BookMarked className="h-3 w-3" />
+                          原著已关联
+                        </span>
+                      )}
+                    </div>
+                    {!item.isSeed && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (window.confirm(`确定从本地书库删除《${item.title}》吗？`)) {
+                            onDeleteMonograph(item.id);
+                          }
+                        }}
+                        className="rounded-md p-1 text-ink-subtle hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                        aria-label="删除著作"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     )}
                   </div>
-                  {!item.isSeed && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (window.confirm(`确定从本地书库删除《${item.title}》吗？`)) {
-                          onDeleteMonograph(item.id);
-                        }
-                      }}
-                      className="rounded-md p-1 text-ink-subtle hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                      aria-label="删除著作"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
+                  <h3 className="mt-1.5 truncate font-serif text-base font-bold text-ink dark:text-night-text">
+                    《{item.title}》
+                  </h3>
+                  <p className="truncate text-xs text-ink-muted dark:text-night-muted">
+                    {item.author} · {item.publishYear}
+                  </p>
+                  <p className="mt-1.5 line-clamp-2 font-serif text-xs leading-relaxed text-ink/80 dark:text-night-text/80">
+                    {item.thesisStatement}
+                  </p>
                 </div>
-                <h3 className="mt-2 font-serif text-lg font-bold text-ink dark:text-night-text">
-                  《{item.title}》
-                </h3>
-                <p className="text-xs text-ink-muted dark:text-night-muted">
-                  {item.author} · {item.publishYear} · {item.originalTitle}
-                </p>
-                <p className="mt-2 line-clamp-2 font-serif text-xs leading-relaxed text-ink/80 dark:text-night-text/80">
-                  {item.thesisStatement}
-                </p>
               </div>
             );
           })}

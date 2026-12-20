@@ -21,6 +21,13 @@ import {
 } from 'lucide-react';
 import { ClassicQuote, DeepDiveModuleKey, Monograph, RecallToolTab } from '../types';
 import { ALL_MODULE_KEYS, MODULE_LABELS, getAccentClasses } from '../utils/format';
+import { BookCoverArt } from './visuals/BookCoverArt';
+import { ScholarPortrait } from './visuals/ScholarPortrait';
+import {
+  AuthorTimelineChart,
+  ChapterFlowDiagram,
+  TheoryDiagramCard,
+} from './visuals/AcademicDiagrams';
 
 interface MonographDeepDiveProps {
   monograph: Monograph;
@@ -208,33 +215,47 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
 
       {/* 主内容区 */}
       <main className="mx-auto max-w-2xl px-4 pt-5">
-        {/* 顶部著作扉页摘要条 */}
+        {/* 顶部著作扉页摘要条（典藏书封 + 元数据） */}
         {activeModule === 'overview' && (
           <div className="mb-5 rounded-2xl border border-paper-border bg-paper-card p-5 dark:border-night-border dark:bg-night-surface">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${accent.badge}`}>
-                {monograph.discipline}
-              </span>
-              {monograph.subDisciplines?.map((sub) => (
-                <span
-                  key={sub}
-                  className="rounded-full bg-paper-warm px-2 py-0.5 text-[11px] text-ink-muted dark:bg-night-elevated dark:text-night-muted"
-                >
-                  {sub}
-                </span>
-              ))}
+            <div className="flex gap-4">
+              <BookCoverArt
+                title={monograph.title}
+                originalTitle={monograph.originalTitle}
+                author={monograph.author}
+                publishYear={monograph.publishYear}
+                discipline={monograph.discipline}
+                accent={monograph.coverAccent}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${accent.badge}`}>
+                    {monograph.discipline}
+                  </span>
+                  {monograph.subDisciplines?.slice(0, 2).map((sub) => (
+                    <span
+                      key={sub}
+                      className="rounded-full bg-paper-warm px-2 py-0.5 text-[10px] text-ink-muted dark:bg-night-elevated dark:text-night-muted"
+                    >
+                      {sub}
+                    </span>
+                  ))}
+                </div>
+                <h2 className="mt-2 font-serif text-xl font-bold text-ink dark:text-night-text">
+                  《{monograph.title}》
+                </h2>
+                {monograph.originalTitle && (
+                  <p className="mt-0.5 font-display text-xs italic text-ink-subtle dark:text-night-muted">
+                    {monograph.originalTitle}
+                  </p>
+                )}
+                <p className="mt-2 text-xs font-medium text-ink-muted dark:text-night-text/80">
+                  {monograph.author} · {monograph.publishYear}
+                </p>
+              </div>
             </div>
-            <h2 className="mt-3 font-serif text-2xl font-bold text-ink dark:text-night-text">
-              《{monograph.title}》
-            </h2>
-            {monograph.originalTitle && (
-              <p className="mt-1 font-display text-sm italic text-ink-subtle dark:text-night-muted">
-                {monograph.originalTitle}
-              </p>
-            )}
-            <p className="mt-2 text-sm text-ink-muted dark:text-night-text/80">
-              {monograph.author} · {monograph.publishYear}
-            </p>
+
             <div className="mt-4 border-l-2 border-cinnabar pl-3.5 dark:border-[#D97A66]">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-cinnabar dark:text-[#D97A66]">
                 核心命题 · Thesis Statement
@@ -282,14 +303,26 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
         {activeModule === 'author' && (
           <section className="space-y-5">
             <div className="rounded-2xl border border-paper-border bg-paper-card p-5 dark:border-night-border dark:bg-night-surface">
-              <h2 className="font-serif text-xl font-bold text-ink dark:text-night-text">
-                {monograph.author}
-              </h2>
-              {monograph.authorOriginal && (
-                <p className="font-display text-sm italic text-ink-subtle dark:text-night-muted">
-                  {monograph.authorOriginal}
-                </p>
-              )}
+              <div className="flex items-center gap-4 border-b border-paper-border/70 pb-4 dark:border-night-border">
+                <ScholarPortrait
+                  author={monograph.author}
+                  authorOriginal={monograph.authorOriginal}
+                  size="lg"
+                />
+                <div className="min-w-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cinnabar dark:text-[#E28A77]">
+                    SCHOLAR PROFILE · 学者档案
+                  </span>
+                  <h2 className="mt-0.5 font-serif text-xl font-bold text-ink dark:text-night-text">
+                    {monograph.author}
+                  </h2>
+                  {monograph.authorOriginal && (
+                    <p className="font-display text-sm italic text-ink-subtle dark:text-night-muted">
+                      {monograph.authorOriginal}
+                    </p>
+                  )}
+                </div>
+              </div>
               <h3 className="mb-2 mt-4 font-serif text-sm font-bold text-cinnabar dark:text-[#D97A66]">
                 生平与思想转折
               </h3>
@@ -297,6 +330,9 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{monograph.authorContext.biography}</ReactMarkdown>
               </div>
             </div>
+
+            {/* 出版史横向时间轴图表 */}
+            <AuthorTimelineChart monograph={monograph} />
 
             <div className="rounded-2xl border border-paper-border bg-paper-card p-5 dark:border-night-border dark:bg-night-surface">
               <h3 className="mb-2.5 font-serif text-base font-bold text-ink dark:text-night-text">
@@ -370,6 +406,7 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
         {/* 模块 4：逐章精要 */}
         {activeModule === 'chapters' && (
           <section className="space-y-4">
+            <ChapterFlowDiagram monograph={monograph} />
             <p className="text-xs text-ink-subtle dark:text-night-muted">
               按原书论证结构展开，提炼每章核心逻辑与关键节点（点击右上角可针对单章记笔记）
             </p>
@@ -423,9 +460,10 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
           </section>
         )}
 
-        {/* 模块 5：核心思想提炼（概念卡片） */}
+        {/* 模块 5：核心思想提炼（概念卡片 + 学术原理图） */}
         {activeModule === 'concepts' && (
           <section className="space-y-4">
+            <TheoryDiagramCard monograph={monograph} />
             {monograph.concepts.map((c, idx) => (
               <article
                 key={c.id || idx}

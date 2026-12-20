@@ -22,6 +22,9 @@ import {
   selectTodayMonograph,
 } from '../services/dailyScheduler';
 import { getAccentClasses } from '../utils/format';
+import { BookCoverArt } from './visuals/BookCoverArt';
+import { ScholarPortrait } from './visuals/ScholarPortrait';
+import { DisciplineDistributionChart } from './visuals/AcademicDiagrams';
 
 interface DailyDispatchProps {
   monographs: Monograph[];
@@ -194,35 +197,61 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
           >
             <div className={`h-1.5 w-full ${heroAccent.bar}`} />
             <div className="p-5">
-              {/* 学科与元数据 */}
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${heroAccent.badge}`}>
-                  {todayHero.discipline}
-                </span>
-                <span className="text-xs text-ink-subtle dark:text-night-muted">
-                  {todayHero.publishYear}
-                </span>
-                {todayHero.hasLocalBook && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-900/10 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
-                    <BookMarked className="h-3 w-3" />
-                    已绑定原著
-                  </span>
-                )}
-              </div>
+              {/* 顶部画报式双栏：典藏书封 + 书名/作者 */}
+              <div className="flex gap-4">
+                <BookCoverArt
+                  title={todayHero.title}
+                  originalTitle={todayHero.originalTitle}
+                  author={todayHero.author}
+                  publishYear={todayHero.publishYear}
+                  discipline={todayHero.discipline}
+                  accent={todayHero.coverAccent}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${heroAccent.badge}`}>
+                      {todayHero.discipline}
+                    </span>
+                    <span className="text-xs text-ink-subtle dark:text-night-muted">
+                      {todayHero.publishYear}
+                    </span>
+                    {todayHero.hasLocalBook && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-900/10 px-2 py-0.5 text-[10px] text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                        <BookMarked className="h-3 w-3" />
+                        原著
+                      </span>
+                    )}
+                  </div>
 
-              {/* 书名与作者 */}
-              <h1 className="font-serif text-2xl font-bold leading-snug text-ink group-hover:text-cinnabar dark:text-night-text dark:group-hover:text-[#D97A66]">
-                《{todayHero.title}》
-              </h1>
-              {todayHero.originalTitle && (
-                <p className="mt-1 font-display text-sm italic text-ink-subtle dark:text-night-muted">
-                  {todayHero.originalTitle}
-                </p>
-              )}
-              <p className="mt-2 text-sm font-medium text-ink-muted dark:text-night-text/80">
-                {todayHero.author}
-                {todayHero.authorOriginal ? ` (${todayHero.authorOriginal})` : ''}
-              </p>
+                  <h1 className="font-serif text-xl font-bold leading-snug text-ink group-hover:text-cinnabar dark:text-night-text dark:group-hover:text-[#D97A66]">
+                    《{todayHero.title}》
+                  </h1>
+                  {todayHero.originalTitle && (
+                    <p className="mt-1 line-clamp-1 font-display text-xs italic text-ink-subtle dark:text-night-muted">
+                      {todayHero.originalTitle}
+                    </p>
+                  )}
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <ScholarPortrait
+                      author={todayHero.author}
+                      authorOriginal={todayHero.authorOriginal}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-ink dark:text-night-text">
+                        {todayHero.author}
+                      </p>
+                      {todayHero.authorOriginal && (
+                        <p className="truncate font-display text-[11px] italic text-ink-subtle dark:text-night-muted">
+                          {todayHero.authorOriginal}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               {/* 一句话核心命题 */}
               <div className="my-4 border-l-2 border-cinnabar/60 pl-3.5 dark:border-[#D97A66]/60">
@@ -329,6 +358,9 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
         </div>
       </section>
 
+      {/* 学科分布可视化图表 */}
+      <DisciplineDistributionChart monographs={monographs} />
+
       {/* 历史推送与学科筛选 */}
       <section>
         <div className="mb-3 flex items-center justify-between">
@@ -400,30 +432,40 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
                 <article
                   key={item.id}
                   onClick={() => onSelectMonograph(item)}
-                  className="cursor-pointer rounded-xl border border-paper-border bg-paper-card p-4 transition hover:border-cinnabar/40 dark:border-night-border dark:bg-night-surface"
+                  className="flex cursor-pointer gap-3.5 rounded-xl border border-paper-border bg-paper-card p-3.5 transition hover:border-cinnabar/40 dark:border-night-border dark:bg-night-surface"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${acc.badge}`}>
-                        {item.discipline}
-                      </span>
+                  <BookCoverArt
+                    title={item.title}
+                    author={item.author}
+                    publishYear={item.publishYear}
+                    discipline={item.discipline}
+                    accent={item.coverAccent}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${acc.badge}`}>
+                          {item.discipline}
+                        </span>
+                        <span className="text-[11px] text-ink-subtle dark:text-night-muted">
+                          {item.dispatchDate}
+                        </span>
+                      </div>
                       <span className="text-[11px] text-ink-subtle dark:text-night-muted">
-                        {item.dispatchDate}
+                        {item.readingProgress}%
                       </span>
                     </div>
-                    <span className="text-[11px] text-ink-subtle dark:text-night-muted">
-                      进度 {item.readingProgress}%
-                    </span>
+                    <h3 className="mt-1.5 truncate font-serif text-base font-bold text-ink dark:text-night-text">
+                      《{item.title}》
+                    </h3>
+                    <p className="text-xs text-ink-muted dark:text-night-muted">
+                      {item.author} · {item.publishYear}
+                    </p>
+                    <p className="mt-1.5 line-clamp-2 font-serif text-xs leading-relaxed text-ink/80 dark:text-night-text/80">
+                      {item.thesisStatement}
+                    </p>
                   </div>
-                  <h3 className="mt-2 font-serif text-lg font-bold text-ink dark:text-night-text">
-                    《{item.title}》
-                  </h3>
-                  <p className="text-xs text-ink-muted dark:text-night-muted">
-                    {item.author} · {item.publishYear}
-                  </p>
-                  <p className="mt-2 line-clamp-2 font-serif text-xs leading-relaxed text-ink/80 dark:text-night-text/80">
-                    {item.thesisStatement}
-                  </p>
                 </article>
               );
             })}
