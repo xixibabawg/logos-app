@@ -8,17 +8,41 @@ import {
 } from '../types';
 import { callLLM, parseJsonSafely } from './aiPipeline';
 
+export interface FullTextRagContext {
+  excerpts?: string[];
+  topEntities?: string[];
+}
+
 export async function chatWithMonograph(
   config: AIConfig,
   monograph: Monograph,
   allMonographs: Monograph[],
   history: ChatMessage[],
   userMessage: string,
-  mode: 'book' | 'library'
+  mode: 'book' | 'library',
+  fullTextContext?: FullTextRagContext
 ): Promise<string> {
   const conceptsList = monograph.concepts
     .map((c) => `- ${c.term}（${c.originalTerm || ''}）：${c.definition}`)
     .join('\n');
+
+  const rawTextBlock =
+    fullTextContext &&
+    ((fullTextContext.topEntities && fullTextContext.topEntities.length > 0) ||
+      (fullTextContext.excerpts && fullTextContext.excerpts.length > 0))
+      ? `\n【用户已上传的原著全文深度索引（请优先结合原著真实文本与引述回答）】：\n${
+          fullTextContext.topEntities?.length
+            ? `- 原著高频涉及的人物与典籍：${fullTextContext.topEntities.slice(0, 35).join('、')}\n`
+            : ''
+        }${
+          fullTextContext.excerpts?.length
+            ? `- 原著代表性原文节选：\n${fullTextContext.excerpts
+                .slice(0, 6)
+                .map((ex, i) => `  [${i + 1}] ${ex}`)
+                .join('\n')}`
+            : ''
+        }`
+      : '';
 
   const otherBooksContext =
     mode === 'library'
@@ -35,6 +59,7 @@ export async function chatWithMonograph(
 核心问题意识：${monograph.overview.coreProblem}
 核心概念：
 ${conceptsList}
+${rawTextBlock}
 ${otherBooksContext}
 
 回答规范：
@@ -118,18 +143,26 @@ interface AIQuizPayload {
 export async function generateQuizzesWithAI(
   config: AIConfig,
   monograph: Monograph,
-  existingQuestions: string[]
+  existingQuestions: string[],
+  fullTextContext?: FullTextRagContext
 ): Promise<QuizCard[]> {
-  const systemPrompt = `你是人文社科研究生研讨课教授。请为指定著作编写高质量的深度理解测验题（非死记硬背年份，而是考察核心概念辨析、论证逻辑与思想史对话）。严格输出合法 JSON。`;
+  const systemPrompt = `你是人文社科研究生研讨课教授。请为指定著作编写高质量的深度理解测验题（非死记硬背年份，而是考察核心概念辨析、原著引述脉络、论证逻辑与思想史对话）。严格输出合法 JSON。`;
 
   const avoid =
     existingQuestions.length > 0
       ? `请避免与以下已有题目重复：${existingQuestions.slice(0, 10).join('；')}`
       : '';
 
+  const rawTextInfo =
+    fullTextContext &&
+    ((fullTextContext.topEntities && fullTextContext.topEntities.length > 0) ||
+      (fullTextContext.excerpts && fullTextContext.excerpts.length > 0))
+      ? `\n原著全文高频人物与典籍：${(fullTextContext.topEntities || []).slice(0, 30).join('、')}\n原著节选参考：${(fullTextContext.excerpts || []).slice(0, 4).join(' || ')}`
+      : '';
+
   const userPrompt = `目标著作：《${monograph.title}》（${monograph.author}，${monograph.discipline}）
 核心命题：${monograph.thesisStatement}
-核心概念：${monograph.concepts.map((c) => `${c.term}(${c.definition})`).join('；')}
+核心概念：${monograph.concepts.map((c) => `${c.term}(${c.definition})`).join('；')}${rawTextInfo}
 ${avoid}
 
 请生成 5 道四选一深度学术测验题，严格输出 JSON：

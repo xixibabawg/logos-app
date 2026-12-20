@@ -19,6 +19,7 @@ import { ChatPanel } from './ChatPanel';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { QuizPanel } from './QuizPanel';
 import { KnowledgeGraphPanel } from './KnowledgeGraphPanel';
+import { FullTextRagContext } from '../../services/recallAI';
 
 interface RecallWorkspaceModalProps {
   initialTab: RecallToolTab;
@@ -29,6 +30,9 @@ interface RecallWorkspaceModalProps {
   bookEntities: AggregatedEntity[];
   allEntities: AggregatedEntity[];
   quizCards: QuizCard[];
+  hasLocalBook: boolean;
+  fullTextContext?: FullTextRagContext;
+  onReindexLocalBook: () => Promise<void>;
   onSaveChatMessage: (msg: ChatMessage) => Promise<void>;
   onClearChatHistory: () => Promise<void>;
   onSaveReplyToNote: (content: string) => void;
@@ -63,6 +67,9 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
   bookEntities,
   allEntities,
   quizCards,
+  hasLocalBook,
+  fullTextContext,
+  onReindexLocalBook,
   onSaveChatMessage,
   onClearChatHistory,
   onSaveReplyToNote,
@@ -123,6 +130,7 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
             allMonographs={allMonographs}
             aiConfig={aiConfig}
             messages={chatMessages}
+            fullTextContext={fullTextContext}
             onSaveMessage={onSaveChatMessage}
             onClearHistory={onClearChatHistory}
             onSaveReplyToNote={onSaveReplyToNote}
@@ -139,6 +147,8 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
             allMonographs={allMonographs}
             entities={bookEntities}
             aiConfig={aiConfig}
+            hasLocalBook={hasLocalBook}
+            onReindexLocalBook={onReindexLocalBook}
             onAddConnections={onAddConnections}
             onJumpToMonograph={(mid) => {
               onClose();
@@ -157,6 +167,7 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
             monograph={monograph}
             cards={quizCards}
             aiConfig={aiConfig}
+            fullTextContext={fullTextContext}
             onUpdateCard={onUpdateQuizCard}
             onAddCards={onAddQuizCards}
             onSaveToNote={(title, content) => {

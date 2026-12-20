@@ -15,6 +15,7 @@ import { AIConfig, Monograph, QuizCard } from '../../types';
 import { applySm2Review } from '../../services/knowledgeGraph';
 import {
   FeynmanEvaluation,
+  FullTextRagContext,
   evaluateFeynmanAnswer,
   generateQuizzesWithAI,
 } from '../../services/recallAI';
@@ -23,6 +24,7 @@ interface QuizPanelProps {
   monograph: Monograph;
   cards: QuizCard[];
   aiConfig: AIConfig;
+  fullTextContext?: FullTextRagContext;
   onUpdateCard: (card: QuizCard) => Promise<void>;
   onAddCards: (cards: QuizCard[]) => Promise<void>;
   onSaveToNote?: (title: string, content: string) => void;
@@ -33,6 +35,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   monograph,
   cards,
   aiConfig,
+  fullTextContext,
   onUpdateCard,
   onAddCards,
   onSaveToNote,
@@ -77,7 +80,8 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       const created = await generateQuizzesWithAI(
         aiConfig,
         monograph,
-        cards.map((c) => c.question)
+        cards.map((c) => c.question),
+        fullTextContext
       );
       if (created.length === 0) throw new Error('未能解析出有效测验题，请重试');
       await onAddCards(created);

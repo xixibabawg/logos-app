@@ -23,6 +23,7 @@ import {
 import { generateRandomHistoryMonograph } from './services/aiPipeline';
 import { getTodayDateStr } from './services/dailyScheduler';
 import { buildLibraryEntityIndex } from './services/knowledgeGraph';
+import { indexUploadedBookFile } from './services/bookIndexer';
 import {
   DEFAULT_AI_CONFIG,
   DEFAULT_READER_PREFS,
@@ -65,6 +66,7 @@ export function App() {
   // 当前打开的详情页与浮层状态
   const [activeMonographId, setActiveMonographId] = useState<string | null>(null);
   const [activeBookFile, setActiveBookFile] = useState<BookFile | null>(null);
+  const [activeBookExcerpts, setActiveBookExcerpts] = useState<string[]>([]);
   const [activeHighlights, setActiveHighlights] = useState<BookHighlight[]>([]);
   const [showReader, setShowReader] = useState(false);
   const [showSourceBridge, setShowSourceBridge] = useState(false);
@@ -276,6 +278,17 @@ export function App() {
     [monographs, activeMonographId]
   );
 
+  // 切换著作时同步加载该书原著索引节选（供聊天/测验 RAG 使用）
+  useEffect(() => {
+    if (!activeMonographId) {
+      setActiveBookExcerpts([]);
+      return;
+    }
+    db.bookFiles.get(activeMonographId).then((bf) => {
+      setActiveBookExcerpts(bf?.sampleExcerpts || []);
+    });
+  }, [activeMonographId]);
+
   const notesCountByBook = useMemo(() => {
     const map: Record<string, number> = {};
     notes.forEach((n) => {
@@ -343,6 +356,61 @@ export function App() {
       setShowSourceBridge(true);
     }
   };
+
+  const runFullTextIndexForBook = useCallback(
+    async (monograph: Monograph, fileRecord: BookFile) => {
+      showToast(`正在深度扫描《${monograph.title}》原著全文，挖掘人物与引书…`);
+      try {
+        const res = await indexUploadedBookFile(
+          monograph.id,
+          monograph.title,
+          fileRecord.fileType,
+          fileRecord.data
+        );
+
+        // 替换该书旧的 fulltext 连接，保留 ai / note 连接
+        await db.transaction('rw', db.connections, db.bookFiles, async () => {
+          const oldFt = await db.connections
+            .where('monographId')
+            .equals(monograph.id)
+            .filter((c) => c.source === 'fulltext')
+            .primaryKeys();
+          if (oldFt.length > 0) {
+            await db.connections.bulkDelete(oldFt as string[]);
+          }
+          if (res.connections.length > 0) {
+            await db.connections.bulkPut(res.connections);
+          }
+          await db.bookFiles.update(monograph.id, {
+            indexedAt: Date.now(),
+            indexedChars: res.totalCharsScanned,
+            sampleExcerpts: res.sampleExcerpts,
+          });
+        });
+
+        setSavedConnections((prev) => [
+          ...prev.filter((c) => !(c.monographId === monograph.id && c.source === 'fulltext')),
+          ...res.connections,
+        ]);
+        setActiveBookExcerpts(res.sampleExcerpts);
+
+        if (res.connections.length > 0) {
+          showToast(
+            `原著全文索引完成：已挖掘 ${res.personsFoundCount} 位学者与 ${res.booksFoundCount} 部引书，已同步至连接、图谱、聊天与测验！`
+          );
+        } else {
+          showToast(
+            fileRecord.fileType === 'pdf'
+              ? 'PDF 已绑定（若为扫描/压缩版 PDF，建议使用 EPUB 原著或在连接页点「AI 挖掘」）'
+              : '原著全文扫描完成'
+          );
+        }
+      } catch {
+        showToast('原著已导入阅读器，全文索引跳过');
+      }
+    },
+    [showToast]
+  );
 
   const handleImportLocalFile = async (file: File) => {
     if (!activeMonograph) return;
@@ -424,6 +492,8 @@ export function App() {
     setShowSourceBridge(false);
     setShowReader(true);
     showToast(`已成功导入并绑定 ${displayName}`);
+    // 异步在后台深度索引原著全文，不阻塞打开阅读器
+    runFullTextIndexForBook(activeMonograph, record);
   };
 
   const handleSaveNote = async (
@@ -713,6 +783,21 @@ export function App() {
           bookEntities={entityIndex.byMonograph[activeMonograph.id] || []}
           allEntities={entityIndex.allEntities}
           quizCards={activeBookQuizzes}
+          hasLocalBook={Boolean(activeMonograph.hasLocalBook)}
+          fullTextContext={{
+            excerpts: activeBookExcerpts,
+            topEntities: (entityIndex.byMonograph[activeMonograph.id] || [])
+              .slice(0, 35)
+              .map((e) => (e.kind === 'book' ? `《${e.label}》` : e.label)),
+          }}
+          onReindexLocalBook={async () => {
+            const bf = await db.bookFiles.get(activeMonograph.id);
+            if (!bf) {
+              showToast('未找到本地原著文件，请先点击「阅读原著」导入');
+              return;
+            }
+            await runFullTextIndexForBook(activeMonograph, bf);
+          }}
           onSaveChatMessage={async (msg) => {
             await db.chatMessages.put(msg);
             setChatMessages((prev) => [...prev, msg]);

@@ -10,13 +10,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AIConfig, ChatMessage, Monograph } from '../../types';
-import { chatWithMonograph } from '../../services/recallAI';
+import { FullTextRagContext, chatWithMonograph } from '../../services/recallAI';
 
 interface ChatPanelProps {
   monograph: Monograph;
   allMonographs: Monograph[];
   aiConfig: AIConfig;
   messages: ChatMessage[];
+  fullTextContext?: FullTextRagContext;
   onSaveMessage: (msg: ChatMessage) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onSaveReplyToNote: (content: string) => void;
@@ -35,6 +36,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   allMonographs,
   aiConfig,
   messages,
+  fullTextContext,
   onSaveMessage,
   onClearHistory,
   onSaveReplyToNote,
@@ -79,7 +81,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         allMonographs,
         [...messages, userMsg],
         text,
-        mode
+        mode,
+        fullTextContext
       );
       const assistantMsg: ChatMessage = {
         id: `chat-a-${Date.now()}`,

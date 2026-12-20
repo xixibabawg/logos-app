@@ -37,6 +37,7 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
   onJumpToMonograph,
 }) => {
   const [scope, setScope] = useState<'book' | 'library'>('library');
+  const [denseMode, setDenseMode] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(`m:${monograph.id}`);
@@ -67,9 +68,10 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
       buildKnowledgeGraphData(
         allMonographs,
         allEntities,
-        scope === 'book' ? monograph.id : null
+        scope === 'book' ? monograph.id : null,
+        denseMode
       ),
-    [allMonographs, allEntities, scope, monograph.id]
+    [allMonographs, allEntities, scope, monograph.id, denseMode]
   );
 
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -216,15 +218,29 @@ export const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={resetView}
-          className="inline-flex items-center gap-1 rounded-lg border border-paper-border px-2.5 py-1 text-[11px] text-ink-muted hover:text-ink dark:border-night-border dark:text-night-muted"
-          title="复位图谱视角"
-        >
-          <Maximize2 className="h-3 w-3" />
-          <span>{Math.round(zoom * 100)}%</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDenseMode((v) => !v)}
+            className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+              denseMode
+                ? 'border-cinnabar bg-cinnabar/15 text-cinnabar dark:text-[#E28A77]'
+                : 'border-paper-border text-ink-muted dark:border-night-border dark:text-night-muted'
+            }`}
+            title="在精简视图与全景高密视图之间切换"
+          >
+            {denseMode ? `全景 (${nodes.length})` : '高密'}
+          </button>
+          <button
+            type="button"
+            onClick={resetView}
+            className="inline-flex items-center gap-1 rounded-lg border border-paper-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink dark:border-night-border dark:text-night-muted"
+            title="复位图谱视角"
+          >
+            <Maximize2 className="h-3 w-3" />
+            <span>{Math.round(zoom * 100)}%</span>
+          </button>
+        </div>
       </div>
 
       {/* 图例与手势提示 */}

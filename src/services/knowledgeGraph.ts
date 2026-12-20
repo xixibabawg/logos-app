@@ -40,24 +40,24 @@ function buildMonographCorpus(m: Monograph): string {
 
 export interface BookEntityExtraction {
   monographId: string;
-  entities: { kind: EntityKind; label: string; note: string }[];
+  entities: { kind: EntityKind; label: string; note: string; mentionCount?: number }[];
 }
 
 /**
- * 从单部著作的 7 大模块、用户笔记 [[双链]] 以及 AI 持久化的连接中提取全部实体
+ * 从单部著作的 7 大模块、用户笔记 [[双链]] 以及 AI/原著全文持久化的连接中提取全部实体
  */
 export function extractEntitiesForMonograph(
   monograph: Monograph,
   notes: ReadingNote[],
   savedConnections: KnowledgeConnection[]
 ): BookEntityExtraction {
-  const seen = new Map<string, { kind: EntityKind; label: string; note: string }>();
-  const add = (kind: EntityKind, rawLabel: string, note: string) => {
+  const seen = new Map<string, { kind: EntityKind; label: string; note: string; mentionCount?: number }>();
+  const add = (kind: EntityKind, rawLabel: string, note: string, mentionCount?: number) => {
     const label = rawLabel.trim();
     if (!label || label.length < 2 || label.length > 28) return;
     const key = `${kind}:${label}`;
     if (!seen.has(key)) {
-      seen.set(key, { kind, label, note });
+      seen.set(key, { kind, label, note, mentionCount });
     }
   };
 
@@ -108,7 +108,7 @@ export function extractEntitiesForMonograph(
       });
     });
 
-  // 7. 合并 AI 发现或用户手动创建的持久化连接
+  // 7. 合并 AI 发现、原著全文挖掘或用户手动创建的持久化连接
   savedConnections
     .filter((c) => c.monographId === monograph.id)
     .forEach((c) => {
@@ -116,6 +116,7 @@ export function extractEntitiesForMonograph(
         kind: c.kind,
         label: c.label,
         note: c.relationNote,
+        mentionCount: c.mentionCount,
       });
     });
 
@@ -148,6 +149,7 @@ export function buildLibraryEntityIndex(
         if (!existing.monographIds.includes(m.id)) {
           existing.monographIds.push(m.id);
           existing.count += 1;
+          existing.totalMentions = (existing.totalMentions || 0) + (e.mentionCount || 0);
           existing.relationNotes.push({
             monographId: m.id,
             monographTitle: m.title,
@@ -160,6 +162,7 @@ export function buildLibraryEntityIndex(
           kind: e.kind,
           label: e.label,
           count: 1,
+          totalMentions: e.mentionCount || 0,
           monographIds: [m.id],
           relationNotes: [
             {
@@ -174,7 +177,10 @@ export function buildLibraryEntityIndex(
   }
 
   const allEntities = Array.from(entityMap.values()).sort(
-    (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh-CN')
+    (a, b) =>
+      b.count - a.count ||
+      (b.totalMentions || 0) - (a.totalMentions || 0) ||
+      a.label.localeCompare(b.label, 'zh-CN')
   );
 
   const byMonograph: Record<string, AggregatedEntity[]> = {};
@@ -207,7 +213,8 @@ export interface GraphEdge {
 export function buildKnowledgeGraphData(
   monographs: Monograph[],
   allEntities: AggregatedEntity[],
-  focusMonographId: string | null
+  focusMonographId: string | null,
+  denseMode = false
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
@@ -239,24 +246,36 @@ export function buildKnowledgeGraphData(
     nodeMap.set(node.id, node);
   });
 
-  // 2. 筛选最具代表性的实体节点（跨书共现优先，限制数量保持图谱清晰优雅）
+  // 2. 筛选最具代表性的实体节点（跨书共现与原著高频优先，支持全景高密模式）
+  const limit = denseMode
+    ? focusMonographId
+      ? 42
+      : 48
+    : focusMonographId
+      ? 18
+      : 24;
+
   const relevantEntities = allEntities
     .filter((e) =>
       focusMonographId
         ? e.monographIds.includes(focusMonographId)
-        : e.count >= 2 || e.kind === 'person' || e.kind === 'concept'
+        : e.count >= 2 || (e.totalMentions || 0) >= 3 || e.kind === 'person' || e.kind === 'concept'
     )
-    .slice(0, focusMonographId ? 16 : 24);
+    .slice(0, limit);
 
   relevantEntities.forEach((e, idx) => {
     const angle = (idx / Math.max(1, relevantEntities.length)) * Math.PI * 2;
-    // 跨书共现的桥梁节点靠近中心，单书节点分布在外环
+    // 跨书共现的桥梁节点靠近中心，高密模式下分内外双环排布避免重叠
     const isBridge = !focusMonographId && e.count >= 2;
     const radius = focusMonographId
-      ? 140 + (idx % 2) * 42
+      ? denseMode
+        ? 110 + (idx % 3) * 58
+        : 140 + (idx % 2) * 42
       : isBridge
         ? 55 + (idx % 3) * 24
-        : 185 + (idx % 2) * 28;
+        : denseMode
+          ? 155 + (idx % 3) * 46
+          : 185 + (idx % 2) * 28;
 
     const node: GraphNode = {
       id: e.key,

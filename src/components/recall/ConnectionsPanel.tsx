@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Database,
   Lightbulb,
   Link2,
   Loader2,
+  Search,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -22,6 +24,8 @@ interface ConnectionsPanelProps {
   allMonographs: Monograph[];
   entities: AggregatedEntity[];
   aiConfig: AIConfig;
+  hasLocalBook: boolean;
+  onReindexLocalBook: () => Promise<void>;
   onAddConnections: (conns: KnowledgeConnection[]) => Promise<void>;
   onJumpToMonograph: (monographId: string) => void;
   onGenerateBook: (bookTitle: string) => void;
@@ -33,6 +37,8 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
   allMonographs,
   entities,
   aiConfig,
+  hasLocalBook,
+  onReindexLocalBook,
   onAddConnections,
   onJumpToMonograph,
   onGenerateBook,
@@ -40,13 +46,21 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
 }) => {
   const [selectedEntity, setSelectedEntity] = useState<AggregatedEntity | null>(null);
   const [discovering, setDiscovering] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredEntities = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return entities;
+    return entities.filter((e) => e.label.toLowerCase().includes(q));
+  }, [entities, searchQuery]);
 
   const grouped = useMemo(() => {
-    const concepts = entities.filter((e) => e.kind === 'concept');
-    const persons = entities.filter((e) => e.kind === 'person');
-    const books = entities.filter((e) => e.kind === 'book');
+    const concepts = filteredEntities.filter((e) => e.kind === 'concept');
+    const persons = filteredEntities.filter((e) => e.kind === 'person');
+    const books = filteredEntities.filter((e) => e.kind === 'book');
     return { concepts, persons, books };
-  }, [entities]);
+  }, [filteredEntities]);
 
   const titleToMonograph = useMemo(
     () => new Map(allMonographs.map((m) => [m.title.trim(), m])),
@@ -105,7 +119,7 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
                   {kind === 'book' ? `《${item.label}》` : item.label}
                 </span>
                 <span
-                  className={`flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
+                  className={`flex h-4 min-w-[16px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold ${
                     isSelected
                       ? 'bg-paper/20 text-paper'
                       : isCrossBook
@@ -113,7 +127,9 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
                         : 'bg-paper-warm text-ink-subtle dark:bg-night-elevated dark:text-night-muted'
                   }`}
                 >
-                  {item.count}
+                  {item.totalMentions && item.totalMentions > 1
+                    ? `${item.totalMentions}次`
+                    : item.count}
                 </span>
               </button>
             );
@@ -139,20 +155,59 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={discovering}
-          onClick={handleDiscoverMore}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-paper-border bg-paper-card px-3 py-1.5 text-xs font-medium text-ink transition hover:border-cinnabar hover:text-cinnabar disabled:opacity-60 dark:border-night-border dark:bg-night-surface dark:text-night-text"
-        >
-          {discovering ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="h-3.5 w-3.5 text-cinnabar" />
+        <div className="flex shrink-0 items-center gap-1.5">
+          {hasLocalBook && (
+            <button
+              type="button"
+              disabled={reindexing}
+              onClick={async () => {
+                setReindexing(true);
+                try {
+                  await onReindexLocalBook();
+                } finally {
+                  setReindexing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-ultramarine/40 bg-ultramarine/10 px-2.5 py-1.5 text-[11px] font-medium text-ultramarine disabled:opacity-60 dark:border-blue-400/40 dark:bg-ultramarine/20 dark:text-blue-300"
+              title="重新扫描已上传的原著全文，挖掘全部人物与引书"
+            >
+              {reindexing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Database className="h-3.5 w-3.5" />
+              )}
+              索引原著
+            </button>
           )}
-          查找更多
-        </button>
+          <button
+            type="button"
+            disabled={discovering}
+            onClick={handleDiscoverMore}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-paper-border bg-paper-card px-3 py-1.5 text-xs font-medium text-ink transition hover:border-cinnabar hover:text-cinnabar disabled:opacity-60 dark:border-night-border dark:bg-night-surface dark:text-night-text"
+          >
+            {discovering ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 text-cinnabar" />
+            )}
+            AI 挖掘
+          </button>
+        </div>
       </div>
+
+      {/* 连接内快速搜索（适合《管锥编》等上百条引书/人物的巨著） */}
+      {entities.length > 12 && (
+        <div className="relative mb-4">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={`在 ${entities.length} 条人物、典籍与概念中快速检索…`}
+            className="w-full rounded-xl border border-paper-border bg-paper-card py-2 pl-8 pr-3 text-xs text-ink placeholder:text-ink-subtle focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
+          />
+        </div>
+      )}
 
       {/* 选中实体的跨书库详情展开卡 */}
       {selectedEntity && (

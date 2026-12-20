@@ -120,6 +120,9 @@ export interface BookFile {
   addedAt: number;
   lastLocation?: string; // EPUB CFI or PDF page string
   progressPercent?: number;
+  indexedAt?: number;
+  indexedChars?: number;
+  sampleExcerpts?: string[];
 }
 
 export interface BookHighlight {
@@ -216,7 +219,8 @@ export interface KnowledgeConnection {
   kind: EntityKind;
   label: string;
   relationNote: string;
-  source: 'auto' | 'ai' | 'note';
+  mentionCount?: number;
+  source: 'auto' | 'ai' | 'note' | 'fulltext';
   createdAt: number;
 }
 
@@ -225,6 +229,7 @@ export interface AggregatedEntity {
   kind: EntityKind;
   label: string;
   count: number;
+  totalMentions?: number;
   monographIds: string[];
   relationNotes: { monographId: string; monographTitle: string; note: string }[];
 }
