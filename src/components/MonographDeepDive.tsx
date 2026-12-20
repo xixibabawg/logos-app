@@ -4,22 +4,29 @@ import remarkGfm from 'remark-gfm';
 import {
   ArrowLeft,
   BookOpen,
+  Brain,
   CheckCircle2,
+  Link2,
+  MessageSquareText,
+  Network,
   NotebookPen,
   Quote,
   Share2,
   Bookmark,
   ChevronRight,
 } from 'lucide-react';
-import { ClassicQuote, DeepDiveModuleKey, Monograph } from '../types';
+import { ClassicQuote, DeepDiveModuleKey, Monograph, RecallToolTab } from '../types';
 import { ALL_MODULE_KEYS, MODULE_LABELS, getAccentClasses } from '../utils/format';
 
 interface MonographDeepDiveProps {
   monograph: Monograph;
   bookNotesCount: number;
+  connectionsCount: number;
+  dueQuizCount: number;
   onBack: () => void;
   onMarkModuleRead: (moduleKey: DeepDiveModuleKey) => void;
   onOpenOriginalText: () => void;
+  onOpenRecallTool: (tab: RecallToolTab) => void;
   onOpenNoteDrawer: (preset?: { sectionRef?: string; quoteRef?: string; title?: string }) => void;
   onOpenQuoteCard: (quote: ClassicQuote) => void;
 }
@@ -27,9 +34,12 @@ interface MonographDeepDiveProps {
 export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
   monograph,
   bookNotesCount,
+  connectionsCount,
+  dueQuizCount,
   onBack,
   onMarkModuleRead,
   onOpenOriginalText,
+  onOpenRecallTool,
   onOpenNoteDrawer,
   onOpenQuoteCard,
 }) => {
@@ -104,6 +114,47 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Recall 级知识研学快捷条：聊天 / 连接 / 测验 / 图谱 */}
+        <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1.5 border-t border-paper-border/70 px-3 py-2 dark:border-night-border/70">
+          <button
+            type="button"
+            onClick={() => onOpenRecallTool('chat')}
+            className="flex items-center justify-center gap-1 rounded-lg bg-paper-warm/70 py-1.5 text-[11px] font-medium text-ink-muted transition hover:bg-cinnabar/10 hover:text-cinnabar dark:bg-night-surface dark:text-night-muted dark:hover:text-[#E28A77]"
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+            <span>聊天</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenRecallTool('connections')}
+            className="flex items-center justify-center gap-1 rounded-lg bg-paper-warm/70 py-1.5 text-[11px] font-medium text-ink-muted transition hover:bg-cinnabar/10 hover:text-cinnabar dark:bg-night-surface dark:text-night-muted dark:hover:text-[#E28A77]"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            <span>连接 {connectionsCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenRecallTool('quiz')}
+            className="relative flex items-center justify-center gap-1 rounded-lg bg-paper-warm/70 py-1.5 text-[11px] font-medium text-ink-muted transition hover:bg-cinnabar/10 hover:text-cinnabar dark:bg-night-surface dark:text-night-muted dark:hover:text-[#E28A77]"
+          >
+            <Brain className="h-3.5 w-3.5" />
+            <span>测验</span>
+            {dueQuizCount > 0 && (
+              <span className="rounded-full bg-cinnabar px-1.5 text-[9px] font-bold text-paper">
+                {dueQuizCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenRecallTool('graph')}
+            className="flex items-center justify-center gap-1 rounded-lg bg-paper-warm/70 py-1.5 text-[11px] font-medium text-ink-muted transition hover:bg-cinnabar/10 hover:text-cinnabar dark:bg-night-surface dark:text-night-muted dark:hover:text-[#E28A77]"
+          >
+            <Network className="h-3.5 w-3.5" />
+            <span>图谱</span>
+          </button>
         </div>
       </header>
 

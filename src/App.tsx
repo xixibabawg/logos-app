@@ -8,16 +8,21 @@ import {
   BookHighlight,
   BookSourceMirror,
   CanonEntry,
+  ChatMessage,
   ClassicQuote,
   DeepDiveModuleKey,
+  KnowledgeConnection,
   Monograph,
   PipelineProgress,
+  QuizCard,
   ReaderPreferences,
   ReadingNote,
+  RecallToolTab,
   TabKey,
 } from './types';
 import { generateRandomHistoryMonograph } from './services/aiPipeline';
 import { getTodayDateStr } from './services/dailyScheduler';
+import { buildLibraryEntityIndex } from './services/knowledgeGraph';
 import {
   DEFAULT_AI_CONFIG,
   DEFAULT_READER_PREFS,
@@ -39,6 +44,7 @@ import { NotesLibrary } from './components/NotesLibrary';
 import { GenerateModal } from './components/GenerateModal';
 import { QuoteCardModal } from './components/QuoteCardModal';
 import { SettingsView } from './components/SettingsView';
+import { RecallWorkspaceModal } from './components/recall/RecallWorkspaceModal';
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -47,6 +53,9 @@ export function App() {
 
   const [monographs, setMonographs] = useState<Monograph[]>([]);
   const [notes, setNotes] = useState<ReadingNote[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [savedConnections, setSavedConnections] = useState<KnowledgeConnection[]>([]);
+  const [quizCards, setQuizCards] = useState<QuizCard[]>([]);
   const [aiConfig, setAiConfig] = useState<AIConfig>(DEFAULT_AI_CONFIG);
   const [mirrors, setMirrors] = useState<BookSourceMirror[]>(DEFAULT_SOURCE_MIRRORS);
   const [readerPrefs, setReaderPrefs] = useState<ReaderPreferences>(DEFAULT_READER_PREFS);
@@ -83,6 +92,11 @@ export function App() {
     quote: ClassicQuote;
   } | null>(null);
 
+  const [recallToolState, setRecallToolState] = useState<{
+    open: boolean;
+    tab: RecallToolTab;
+  }>({ open: false, tab: 'connections' });
+
   const [toast, setToast] = useState<string | null>(null);
   const lastBackPressRef = useRef<number>(0);
 
@@ -97,9 +111,12 @@ export function App() {
   }, [toast]);
 
   const reloadAll = useCallback(async () => {
-    const [mList, nList, cfg, mir, rPrefs, savedTheme] = await Promise.all([
+    const [mList, nList, cList, connList, qList, cfg, mir, rPrefs, savedTheme] = await Promise.all([
       db.monographs.toArray(),
       db.notes.toArray(),
+      db.chatMessages.toArray(),
+      db.connections.toArray(),
+      db.quizCards.toArray(),
       getSetting<AIConfig>('aiConfig', DEFAULT_AI_CONFIG),
       getSetting<BookSourceMirror[]>('sourceMirrors', DEFAULT_SOURCE_MIRRORS),
       getSetting<ReaderPreferences>('readerPrefs', DEFAULT_READER_PREFS),
@@ -107,6 +124,9 @@ export function App() {
     ]);
     setMonographs(mList);
     setNotes(nList);
+    setChatMessages(cList.sort((a, b) => a.createdAt - b.createdAt));
+    setSavedConnections(connList);
+    setQuizCards(qList);
     setAiConfig(cfg);
     setMirrors(mir);
     setReaderPrefs(rPrefs);
@@ -182,6 +202,10 @@ export function App() {
         setQuoteCardState(null);
         return;
       }
+      if (recallToolState.open) {
+        setRecallToolState({ open: false, tab: 'connections' });
+        return;
+      }
       if (generateState.open) {
         setGenerateState({ open: false });
         return;
@@ -222,6 +246,7 @@ export function App() {
     };
   }, [
     quoteCardState,
+    recallToolState.open,
     generateState.open,
     noteDrawerState.open,
     showSourceBridge,
@@ -243,6 +268,21 @@ export function App() {
     });
     return map;
   }, [notes]);
+
+  const entityIndex = useMemo(
+    () => buildLibraryEntityIndex(monographs, notes, savedConnections),
+    [monographs, notes, savedConnections]
+  );
+
+  const activeBookQuizzes = useMemo(
+    () => (activeMonograph ? quizCards.filter((q) => q.monographId === activeMonograph.id) : []),
+    [quizCards, activeMonograph]
+  );
+
+  const activeBookDueQuizCount = useMemo(() => {
+    const now = Date.now();
+    return activeBookQuizzes.filter((q) => q.nextReviewAt <= now).length;
+  }, [activeBookQuizzes]);
 
   const handleToggleTheme = async () => {
     const next = !isDark;
@@ -360,9 +400,12 @@ export function App() {
         <MonographDeepDive
           monograph={activeMonograph}
           bookNotesCount={notesCountByBook[activeMonograph.id] || 0}
+          connectionsCount={(entityIndex.byMonograph[activeMonograph.id] || []).length}
+          dueQuizCount={activeBookDueQuizCount}
           onBack={() => setActiveMonographId(null)}
           onMarkModuleRead={handleMarkModuleRead}
           onOpenOriginalText={handleOpenOriginalText}
+          onOpenRecallTool={(tab) => setRecallToolState({ open: true, tab })}
           onOpenNoteDrawer={(preset) =>
             setNoteDrawerState({ open: true, monograph: activeMonograph, preset })
           }
@@ -563,6 +606,65 @@ export function App() {
               },
             });
           }}
+        />
+      )}
+
+      {/* Recall 级知识研学工作台：聊天 / 连接 / 测验 / 图谱 */}
+      {recallToolState.open && activeMonograph && (
+        <RecallWorkspaceModal
+          initialTab={recallToolState.tab}
+          monograph={activeMonograph}
+          allMonographs={monographs}
+          aiConfig={aiConfig}
+          chatMessages={chatMessages.filter((m) => m.monographId === activeMonograph.id)}
+          bookEntities={entityIndex.byMonograph[activeMonograph.id] || []}
+          allEntities={entityIndex.allEntities}
+          quizCards={activeBookQuizzes}
+          onSaveChatMessage={async (msg) => {
+            await db.chatMessages.put(msg);
+            setChatMessages((prev) => [...prev, msg]);
+          }}
+          onClearChatHistory={async () => {
+            await db.chatMessages.where('monographId').equals(activeMonograph.id).delete();
+            setChatMessages((prev) =>
+              prev.filter((m) => m.monographId !== activeMonograph.id)
+            );
+            showToast('已清空本书对话历史');
+          }}
+          onSaveReplyToNote={(content) => {
+            setRecallToolState({ open: false, tab: 'chat' });
+            setNoteDrawerState({
+              open: true,
+              monograph: activeMonograph,
+              preset: {
+                sectionRef: 'AI 学术对话摘录',
+                title: `研读对话 · 《${activeMonograph.title}》`,
+                quoteRef: content.slice(0, 120) + (content.length > 120 ? '…' : ''),
+              },
+            });
+          }}
+          onAddConnections={async (conns) => {
+            await db.connections.bulkPut(conns);
+            setSavedConnections((prev) => [...prev, ...conns]);
+          }}
+          onUpdateQuizCard={async (card) => {
+            await db.quizCards.put(card);
+            setQuizCards((prev) => prev.map((q) => (q.id === card.id ? card : q)));
+          }}
+          onAddQuizCards={async (cards) => {
+            await db.quizCards.bulkPut(cards);
+            setQuizCards((prev) => [...prev, ...cards]);
+          }}
+          onJumpToMonograph={(mid) => setActiveMonographId(mid)}
+          onGenerateBook={(bookTitle) =>
+            setGenerateState({ open: true, preset: { title: bookTitle }, initialMode: 'specific' })
+          }
+          onGoSettings={() => {
+            setActiveMonographId(null);
+            setActiveTab('settings');
+          }}
+          onToast={showToast}
+          onClose={() => setRecallToolState({ open: false, tab: 'connections' })}
         />
       )}
 

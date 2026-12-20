@@ -4,11 +4,15 @@ import {
   BookFile,
   BookHighlight,
   BookSourceMirror,
+  ChatMessage,
+  KnowledgeConnection,
   Monograph,
+  QuizCard,
   ReaderPreferences,
   ReadingNote,
 } from '../types';
 import { SEED_MONOGRAPHS } from '../data/seedMonographs';
+import { SEED_QUIZ_CARDS } from '../data/seedQuizzes';
 
 export interface SettingRow {
   key: string;
@@ -21,6 +25,9 @@ export class LogosDatabase extends Dexie {
   highlights!: Table<BookHighlight, string>;
   notes!: Table<ReadingNote, string>;
   settings!: Table<SettingRow, string>;
+  chatMessages!: Table<ChatMessage, string>;
+  connections!: Table<KnowledgeConnection, string>;
+  quizCards!: Table<QuizCard, string>;
 
   constructor() {
     super('LogosAcademicDB');
@@ -30,6 +37,16 @@ export class LogosDatabase extends Dexie {
       highlights: 'id, monographId, cfiRange, createdAt',
       notes: 'id, monographId, discipline, *tags, updatedAt, createdAt',
       settings: 'key',
+    });
+    this.version(2).stores({
+      monographs: 'id, title, author, discipline, dispatchDate, createdAt, isSeed',
+      bookFiles: 'monographId, fileName, fileType, addedAt',
+      highlights: 'id, monographId, cfiRange, createdAt',
+      notes: 'id, monographId, discipline, *tags, updatedAt, createdAt',
+      settings: 'key',
+      chatMessages: 'id, monographId, createdAt',
+      connections: 'id, monographId, kind, label, createdAt',
+      quizCards: 'id, monographId, nextReviewAt, createdAt',
     });
   }
 }
@@ -105,6 +122,11 @@ export async function initializeDatabase(): Promise<void> {
     const readerRow = await db.settings.get('readerPrefs');
     if (!readerRow) {
       await db.settings.put({ key: 'readerPrefs', value: DEFAULT_READER_PREFS });
+    }
+
+    const quizCount = await db.quizCards.count();
+    if (quizCount === 0) {
+      await db.quizCards.bulkPut(SEED_QUIZ_CARDS);
     }
   })();
   return initPromise;

@@ -69,7 +69,7 @@ function cleanJsonString(raw: string): string {
   return text;
 }
 
-function parseJsonSafely<T>(raw: string, stageName: string): T {
+export function parseJsonSafely<T>(raw: string, stageName: string): T {
   const cleaned = cleanJsonString(raw);
   try {
     return JSON.parse(cleaned) as T;
@@ -88,7 +88,7 @@ function parseJsonSafely<T>(raw: string, stageName: string): T {
   }
 }
 
-async function callLLM(
+export async function callLLM(
   config: AIConfig,
   systemPrompt: string,
   userPrompt: string,

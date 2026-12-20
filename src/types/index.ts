@@ -194,3 +194,55 @@ export interface PipelineProgress {
 }
 
 export type TabKey = 'daily' | 'library' | 'notes' | 'settings';
+
+// ============== Recall 级知识增强模型 ==============
+
+export type RecallToolTab = 'chat' | 'connections' | 'quiz' | 'graph';
+
+export interface ChatMessage {
+  id: string;
+  monographId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  mode: 'book' | 'library';
+  createdAt: number;
+}
+
+export type EntityKind = 'person' | 'concept' | 'book';
+
+export interface KnowledgeConnection {
+  id: string;
+  monographId: string;
+  kind: EntityKind;
+  label: string;
+  relationNote: string;
+  source: 'auto' | 'ai' | 'note';
+  createdAt: number;
+}
+
+export interface AggregatedEntity {
+  key: string;
+  kind: EntityKind;
+  label: string;
+  count: number;
+  monographIds: string[];
+  relationNotes: { monographId: string; monographTitle: string; note: string }[];
+}
+
+export interface QuizCard {
+  id: string;
+  monographId: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  conceptTag: string;
+  // SM-2 遗忘曲线间隔重复字段
+  repetitions: number;
+  intervalDays: number;
+  easeFactor: number;
+  nextReviewAt: number;
+  lastReviewedAt?: number;
+  createdAt: number;
+}
+
