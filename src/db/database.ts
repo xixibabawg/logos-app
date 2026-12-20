@@ -42,6 +42,7 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   baseUrl: 'https://api.openai.com/v1',
   model: 'gpt-4o',
   temperature: 0.4,
+  autoDailyDispatch: true,
 };
 
 export const DEFAULT_SOURCE_MIRRORS: BookSourceMirror[] = [

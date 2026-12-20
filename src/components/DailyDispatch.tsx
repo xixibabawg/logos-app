@@ -4,13 +4,15 @@ import {
   BookMarked,
   Calendar,
   Clock,
+  Dices,
   Filter,
+  Loader2,
   NotebookPen,
   Sparkles,
   Sun,
   Moon,
 } from 'lucide-react';
-import { ALL_DISCIPLINES, CanonEntry, Discipline, Monograph } from '../types';
+import { ALL_DISCIPLINES, CanonEntry, Discipline, Monograph, PipelineProgress } from '../types';
 import {
   formatChineseDate,
   getRecommendedCanonForToday,
@@ -23,15 +25,17 @@ interface DailyDispatchProps {
   monographs: Monograph[];
   notesCountByBook: Record<string, number>;
   isDark: boolean;
+  autoDispatchProgress: PipelineProgress | null;
   onToggleTheme: () => void;
   onSelectMonograph: (monograph: Monograph) => void;
-  onOpenGenerate: (preset?: Partial<CanonEntry>) => void;
+  onOpenGenerate: (preset?: Partial<CanonEntry>, initialMode?: 'specific' | 'random') => void;
 }
 
 export const DailyDispatch: React.FC<DailyDispatchProps> = ({
   monographs,
   notesCountByBook,
   isDark,
+  autoDispatchProgress,
   onToggleTheme,
   onSelectMonograph,
   onOpenGenerate,
@@ -94,14 +98,36 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onOpenGenerate()}
+            onClick={() => onOpenGenerate(undefined, 'random')}
             className="flex items-center gap-1.5 rounded-full bg-cinnabar px-3.5 py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-cinnabar-light active:scale-95"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>生成新书</span>
+            <Dices className="h-3.5 w-3.5" />
+            <span>随机漫游</span>
           </button>
         </div>
       </header>
+
+      {/* 每日自动从学术史生成时的实时进度横幅 */}
+      {autoDispatchProgress && (
+        <section className="mb-5 rounded-xl border border-cinnabar/30 bg-cinnabar-soft/60 p-3.5 dark:border-[#D97A66]/35 dark:bg-cinnabar/15">
+          <div className="flex items-center justify-between text-xs font-semibold text-cinnabar dark:text-[#E28A77]">
+            <span className="flex items-center gap-1.5">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              今日学术史自动策展 · {autoDispatchProgress.label}
+            </span>
+            <span>{autoDispatchProgress.percent}%</span>
+          </div>
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-paper-warm dark:bg-night-elevated">
+            <div
+              className="h-full rounded-full bg-cinnabar transition-all duration-500"
+              style={{ width: `${autoDispatchProgress.percent}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted dark:text-night-muted">
+            {autoDispatchProgress.detail}
+          </p>
+        </section>
+      )}
 
       {/* 今日主推精读卡片 */}
       {todayHero && (
@@ -189,28 +215,51 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
         </section>
       )}
 
-      {/* 每日经典推荐横幅（来自 54+ 候选池） */}
-      <section className="mb-6 rounded-xl border border-dashed border-paper-border bg-paper-warm/70 p-4 dark:border-night-border dark:bg-night-surface/60">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-ultramarine dark:text-blue-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>下一部经典推荐 · {recommendedCanon.discipline}</span>
+      {/* 浩瀚学术史无限随机推送卡片 + 每日候选参考 */}
+      <section className="mb-6 space-y-3">
+        <div className="rounded-xl border border-cinnabar/30 bg-cinnabar-soft/45 p-4 dark:border-[#D97A66]/30 dark:bg-cinnabar/10">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cinnabar dark:text-[#E28A77]">
+                <Dices className="h-3.5 w-3.5" />
+                <span>浩瀚学术史 · 无限随机推送</span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
+                打破固定书单边界，由 AI 跨越古今东西方三千年思想史，为您随机邂逅一部从未读过的跨学科经典。
+              </p>
             </div>
-            <h3 className="mt-1 font-serif text-base font-bold text-ink dark:text-night-text">
-              《{recommendedCanon.title}》 · {recommendedCanon.author}（{recommendedCanon.publishYear}）
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
-              {recommendedCanon.tagline}
-            </p>
+            <button
+              type="button"
+              onClick={() => onOpenGenerate(undefined, 'random')}
+              className="shrink-0 rounded-lg bg-cinnabar px-3.5 py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-cinnabar-light active:scale-95"
+            >
+              随机邂逅
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenGenerate(recommendedCanon)}
-            className="shrink-0 rounded-lg border border-ultramarine/30 bg-paper-card px-3 py-1.5 text-xs font-medium text-ultramarine transition hover:bg-ultramarine hover:text-paper dark:border-blue-400/30 dark:bg-night-elevated dark:text-blue-300"
-          >
-            AI 精读
-          </button>
+        </div>
+
+        <div className="rounded-xl border border-dashed border-paper-border bg-paper-warm/70 p-4 dark:border-night-border dark:bg-night-surface/60">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[11px] font-medium text-ultramarine dark:text-blue-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>典藏书单推荐 · {recommendedCanon.discipline}</span>
+              </div>
+              <h3 className="mt-1 font-serif text-base font-bold text-ink dark:text-night-text">
+                《{recommendedCanon.title}》 · {recommendedCanon.author}（{recommendedCanon.publishYear}）
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
+                {recommendedCanon.tagline}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenGenerate(recommendedCanon, 'specific')}
+              className="shrink-0 rounded-lg border border-ultramarine/30 bg-paper-card px-3 py-1.5 text-xs font-medium text-ultramarine transition hover:bg-ultramarine hover:text-paper dark:border-blue-400/30 dark:bg-night-elevated dark:text-blue-300"
+            >
+              精读此书
+            </button>
+          </div>
         </div>
       </section>
 

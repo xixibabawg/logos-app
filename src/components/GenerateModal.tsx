@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Dices, Loader2, Sparkles, X } from 'lucide-react';
 import {
   AIConfig,
   ALL_DISCIPLINES,
@@ -8,11 +8,16 @@ import {
   Monograph,
   PipelineProgress,
 } from '../types';
-import { generateMonographWithPipeline } from '../services/aiPipeline';
+import {
+  generateMonographWithPipeline,
+  generateRandomHistoryMonograph,
+} from '../services/aiPipeline';
 
 interface GenerateModalProps {
   aiConfig: AIConfig;
+  existingTitles: string[];
   preset?: Partial<CanonEntry>;
+  initialMode?: 'specific' | 'random';
   onClose: () => void;
   onSuccess: (monograph: Monograph) => void;
   onGoSettings: () => void;
@@ -20,11 +25,16 @@ interface GenerateModalProps {
 
 export const GenerateModal: React.FC<GenerateModalProps> = ({
   aiConfig,
+  existingTitles,
   preset,
+  initialMode = 'specific',
   onClose,
   onSuccess,
   onGoSettings,
 }) => {
+  const [mode, setMode] = useState<'specific' | 'random'>(
+    preset?.title ? 'specific' : initialMode
+  );
   const [bookTitle, setBookTitle] = useState(preset?.title || '');
   const [authorHint, setAuthorHint] = useState(preset?.author || '');
   const [disciplineHint, setDisciplineHint] = useState<Discipline | ''>(preset?.discipline || '');
@@ -36,23 +46,33 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bookTitle.trim()) {
+    if (mode === 'specific' && !bookTitle.trim()) {
       setError('请输入目标学术著作书名。');
       return;
     }
     setError(null);
     setIsRunning(true);
     try {
-      const result = await generateMonographWithPipeline(
-        aiConfig,
-        {
-          bookTitle: bookTitle.trim(),
-          authorHint: authorHint.trim() || undefined,
-          disciplineHint,
-        },
-        (p) => setProgress(p)
-      );
-      onSuccess(result);
+      if (mode === 'random') {
+        const { monograph } = await generateRandomHistoryMonograph(
+          aiConfig,
+          existingTitles,
+          (p) => setProgress(p),
+          disciplineHint
+        );
+        onSuccess(monograph);
+      } else {
+        const result = await generateMonographWithPipeline(
+          aiConfig,
+          {
+            bookTitle: bookTitle.trim(),
+            authorHint: authorHint.trim() || undefined,
+            disciplineHint,
+          },
+          (p) => setProgress(p)
+        );
+        onSuccess(result);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '生成失败，请检查网络或 API 配置。');
     } finally {
@@ -65,9 +85,13 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
       <div className="w-full max-w-lg rounded-t-2xl border border-paper-border bg-paper p-5 shadow-2xl dark:border-night-border dark:bg-night sm:rounded-2xl pb-safe">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-cinnabar dark:text-[#D97A66]" />
+            {mode === 'random' ? (
+              <Dices className="h-5 w-5 text-cinnabar dark:text-[#D97A66]" />
+            ) : (
+              <Sparkles className="h-5 w-5 text-cinnabar dark:text-[#D97A66]" />
+            )}
             <h2 className="font-serif text-lg font-bold text-ink dark:text-night-text">
-              AI 学术研读引擎 · 生成新著作
+              {mode === 'random' ? '浩瀚学术史 · 随机漫游' : 'AI 学术研读引擎 · 生成新著作'}
             </h2>
           </div>
           {!isRunning && (
@@ -81,6 +105,38 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
           )}
         </div>
 
+        {/* 模式切换 */}
+        {hasApiKey && (
+          <div className="mb-4 grid grid-cols-2 rounded-xl border border-paper-border bg-paper-warm p-1 dark:border-night-border dark:bg-night-surface">
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => setMode('random')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+                mode === 'random'
+                  ? 'bg-paper-card text-cinnabar shadow-sm dark:bg-night-elevated dark:text-[#D97A66]'
+                  : 'text-ink-muted dark:text-night-muted'
+              }`}
+            >
+              <Dices className="h-3.5 w-3.5" />
+              学术史无限随机
+            </button>
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => setMode('specific')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+                mode === 'specific'
+                  ? 'bg-paper-card text-ink shadow-sm dark:bg-night-elevated dark:text-night-text'
+                  : 'text-ink-muted dark:text-night-muted'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              指定中外书名
+            </button>
+          </div>
+        )}
+
         {!hasApiKey ? (
           <div className="rounded-xl border border-amber-700/30 bg-amber-50/70 p-4 dark:bg-amber-950/20">
             <div className="flex items-start gap-2.5">
@@ -90,7 +146,7 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
                   尚未配置 AI 模型 API Key
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
-                  「格致 · Logos」采用本地 BYOK（自带密钥）模式，支持 OpenAI、DeepSeek、Gemini、Claude 等主流接口，密钥仅保存在您的设备本地。
+                  配置您自己的 OpenAI / DeepSeek / Gemini / Claude API Key 后，即可解锁从**全人类学术史中每日无限随机推送**，不再受限于内置书库（密钥仅保存在设备本地）。
                 </p>
                 <button
                   type="button"
@@ -107,54 +163,83 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleStart} className="space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
-                学术著作书名（必填）
-              </label>
-              <input
-                type="text"
-                disabled={isRunning}
-                value={bookTitle}
-                onChange={(e) => setBookTitle(e.target.value)}
-                placeholder="例如：规训与惩罚 / 乡土中国 / 梦的解析 / 东方学"
-                className="w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2.5 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
-              />
-            </div>
+            {mode === 'random' ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-paper-border bg-paper-card p-3.5 text-xs leading-relaxed text-ink-muted dark:border-night-border dark:bg-night-surface dark:text-night-muted">
+                  不局限于任何固定书单——引擎将随机抽取**古今时代坐标**（先秦/古希腊至21世纪前沿）与**东西方文明传统**，并自动排除您书库中已有的 {existingTitles.length} 部著作，为您邂逅一部绝不重复的经典并即时深度解构。
+                </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
-                  作者（可选）
-                </label>
-                <input
-                  type="text"
-                  disabled={isRunning}
-                  value={authorHint}
-                  onChange={(e) => setAuthorHint(e.target.value)}
-                  placeholder="例如：米歇尔·福柯"
-                  className="w-full rounded-xl border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
-                />
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
+                    限定学科范围（可选，默认全学科随机漫游）
+                  </label>
+                  <select
+                    disabled={isRunning}
+                    value={disciplineHint}
+                    onChange={(e) => setDisciplineHint(e.target.value as Discipline | '')}
+                    className="w-full rounded-xl border border-paper-border bg-paper-card px-3 py-2.5 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                  >
+                    <option value="">全人文社科跨学科随机漫游</option>
+                    {ALL_DISCIPLINES.map((d) => (
+                      <option key={d} value={d}>
+                        仅在「{d}」领域随机邂逅
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+            ) : (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
+                    学术著作书名（必填）
+                  </label>
+                  <input
+                    type="text"
+                    disabled={isRunning}
+                    value={bookTitle}
+                    onChange={(e) => setBookTitle(e.target.value)}
+                    placeholder="例如：规训与惩罚 / 乡土中国 / 梦的解析 / 东方学"
+                    className="w-full rounded-xl border border-paper-border bg-paper-card px-3.5 py-2.5 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                  />
+                </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
-                  学科归属（可选）
-                </label>
-                <select
-                  disabled={isRunning}
-                  value={disciplineHint}
-                  onChange={(e) => setDisciplineHint(e.target.value as Discipline | '')}
-                  className="w-full rounded-xl border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
-                >
-                  <option value="">由 AI 自动判定</option>
-                  {ALL_DISCIPLINES.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
+                      作者（可选）
+                    </label>
+                    <input
+                      type="text"
+                      disabled={isRunning}
+                      value={authorHint}
+                      onChange={(e) => setAuthorHint(e.target.value)}
+                      placeholder="例如：米歇尔·福柯"
+                      className="w-full rounded-xl border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-ink-muted dark:text-night-muted">
+                      学科归属（可选）
+                    </label>
+                    <select
+                      disabled={isRunning}
+                      value={disciplineHint}
+                      onChange={(e) => setDisciplineHint(e.target.value as Discipline | '')}
+                      className="w-full rounded-xl border border-paper-border bg-paper-card px-3 py-2 text-sm text-ink focus:border-cinnabar focus:outline-none dark:border-night-border dark:bg-night-surface dark:text-night-text"
+                    >
+                      <option value="">由 AI 自动判定</option>
+                      {ALL_DISCIPLINES.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* 三阶段管道进度反馈 */}
             {progress && (
@@ -208,7 +293,7 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-[11px] text-ink-subtle dark:text-night-muted">
-                当前模型：{aiConfig.model}（三阶段链式深度生成）
+                当前模型：{aiConfig.model}
               </span>
               <button
                 type="submit"
@@ -219,6 +304,11 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     正在研读生成…
+                  </>
+                ) : mode === 'random' ? (
+                  <>
+                    <Dices className="h-4 w-4" />
+                    立即随机邂逅经典
                   </>
                 ) : (
                   <>

@@ -11,10 +11,13 @@ import {
   ClassicQuote,
   DeepDiveModuleKey,
   Monograph,
+  PipelineProgress,
   ReaderPreferences,
   ReadingNote,
   TabKey,
 } from './types';
+import { generateRandomHistoryMonograph } from './services/aiPipeline';
+import { getTodayDateStr } from './services/dailyScheduler';
 import {
   DEFAULT_AI_CONFIG,
   DEFAULT_READER_PREFS,
@@ -69,7 +72,11 @@ export function App() {
   const [generateState, setGenerateState] = useState<{
     open: boolean;
     preset?: Partial<CanonEntry>;
+    initialMode?: 'specific' | 'random';
   }>({ open: false });
+
+  const [autoDispatchProgress, setAutoDispatchProgress] = useState<PipelineProgress | null>(null);
+  const autoDispatchTriggeredRef = useRef(false);
 
   const [quoteCardState, setQuoteCardState] = useState<{
     monograph: Monograph;
@@ -112,6 +119,44 @@ export function App() {
       setReady(true);
     });
   }, [reloadAll]);
+
+  // 每天首次打开应用时，若已配置 API Key 且开启自动推送，自动从浩瀚学术史随机遴选并生成今日精读
+  useEffect(() => {
+    if (!ready || autoDispatchTriggeredRef.current) return;
+    if (!aiConfig.apiKey.trim() || aiConfig.autoDailyDispatch === false) return;
+
+    const today = getTodayDateStr();
+    const hasTodayGenerated = monographs.some(
+      (m) => !m.isSeed && m.dispatchDate === today
+    );
+    if (hasTodayGenerated) return;
+
+    autoDispatchTriggeredRef.current = true;
+    (async () => {
+      const lastDate = await getSetting<string>('lastAutoDispatchDate', '');
+      if (lastDate === today) return;
+      await setSetting('lastAutoDispatchDate', today);
+      try {
+        const existingTitles = monographs.map((m) => m.title);
+        const { monograph } = await generateRandomHistoryMonograph(
+          aiConfig,
+          existingTitles,
+          (p) => setAutoDispatchProgress(p)
+        );
+        await db.monographs.put(monograph);
+        setMonographs((prev) => [monograph, ...prev]);
+        showToast(`今日学术史随机推送已送达：《${monograph.title}》`);
+      } catch (err) {
+        // 失败时清除日期锁，允许下次重试
+        await setSetting('lastAutoDispatchDate', '');
+        showToast(
+          `今日自动推送未完成：${err instanceof Error ? err.message : '请检查网络或 API 配置'}`
+        );
+      } finally {
+        setAutoDispatchProgress(null);
+      }
+    })();
+  }, [ready, aiConfig, monographs, showToast]);
 
   // 同步 HTML dark class 与安卓原生状态栏
   useEffect(() => {
@@ -332,9 +377,12 @@ export function App() {
               monographs={monographs}
               notesCountByBook={notesCountByBook}
               isDark={isDark}
+              autoDispatchProgress={autoDispatchProgress}
               onToggleTheme={handleToggleTheme}
               onSelectMonograph={(m) => setActiveMonographId(m.id)}
-              onOpenGenerate={(preset) => setGenerateState({ open: true, preset })}
+              onOpenGenerate={(preset, initialMode) =>
+                setGenerateState({ open: true, preset, initialMode })
+              }
             />
           )}
 
@@ -480,7 +528,9 @@ export function App() {
       {generateState.open && (
         <GenerateModal
           aiConfig={aiConfig}
+          existingTitles={monographs.map((m) => m.title)}
           preset={generateState.preset}
+          initialMode={generateState.initialMode}
           onClose={() => setGenerateState({ open: false })}
           onSuccess={async (newMono) => {
             await db.monographs.put(newMono);

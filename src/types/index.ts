@@ -157,6 +157,7 @@ export interface AIConfig {
   baseUrl: string;
   model: string;
   temperature: number;
+  autoDailyDispatch?: boolean;
 }
 
 export interface BookSourceMirror {

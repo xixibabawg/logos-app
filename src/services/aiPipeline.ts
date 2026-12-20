@@ -425,3 +425,127 @@ export async function testAIConnection(config: AIConfig): Promise<string> {
   const parsed = parseJsonSafely<{ status?: string; message?: string }>(res, '连通性测试');
   return parsed.message || 'API 连接测试通过';
 }
+
+const HISTORICAL_ERAS = [
+  '古希腊、古罗马与古典轴心时代',
+  '先秦诸子、两汉经学与魏晋玄学',
+  '中世纪、阿拉伯黄金时代与宋明理学',
+  '文艺复兴、宗教改革与17-18世纪启蒙运动',
+  '19世纪现代性转型、工业革命与古典社会科学奠基期',
+  '20世纪上半叶（两次大战、现象学、法兰克福学派与年鉴学派）',
+  '20世纪下半叶（结构主义、后结构主义、新史学与文化转向）',
+  '21世纪当代人文社科前沿（媒介理论、人类世、技术哲学与全球史）',
+];
+
+const CIVILIZATION_TRADITIONS = [
+  '欧陆思想传统（德、法、意等）',
+  '英美分析与经验传统',
+  '中国古典与现当代学术传统',
+  '东亚（日本/韩国）与南亚思想传统',
+  '俄苏、东欧或拉美与全球南方批判传统',
+];
+
+export interface DiscoveredClassic {
+  title: string;
+  originalTitle: string;
+  author: string;
+  publishYear: string;
+  discipline: Discipline;
+  curatorNote: string;
+}
+
+/**
+ * 从浩瀚人类学术史中随机策展遴选一部未读过的经典学术著作（不局限于任何固定书单）
+ */
+export async function discoverRandomClassicFromHistory(
+  config: AIConfig,
+  existingTitles: string[],
+  disciplineHint?: Discipline | ''
+): Promise<DiscoveredClassic> {
+  const randomEra = HISTORICAL_ERAS[Math.floor(Math.random() * HISTORICAL_ERAS.length)];
+  const randomTradition =
+    CIVILIZATION_TRADITIONS[Math.floor(Math.random() * CIVILIZATION_TRADITIONS.length)];
+  const targetDiscipline =
+    disciplineHint || ALL_DISCIPLINES[Math.floor(Math.random() * ALL_DISCIPLINES.length)];
+  const randomEntropy = Math.floor(Math.random() * 100000);
+
+  const excludeText =
+    existingTitles.length > 0
+      ? `绝对禁止重复选择以下书库中已有的著作：${existingTitles.slice(0, 80).join('、')}。`
+      : '';
+
+  const systemPrompt = `你是视野横跨东西方三千年思想史的顶尖人文社科学术策展人。
+你的任务是从浩瀚的人类学术史中随机遴选一部真正具有思想史分量的学术著作，既可以是传世经典，也可以是极具启发性的重要专著（不必每次都选最耳熟能详的那两三本，要展现学术史的广度与惊喜感）。严格输出合法 JSON。`;
+
+  const userPrompt = `请根据以下随机策展坐标，从整个人类学术史中挑选 1 部学术著作：
+- 随机熵种子：#${randomEntropy}
+- 优先学科领域：${targetDiscipline}
+- 优先时代坐标：${randomEra}
+- 优先文明传统：${randomTradition}（若该时代与该传统交集较少，可灵活放宽时代或传统，但务必保持高度学术水准与跨学科惊喜感）
+${excludeText}
+
+请严格按以下 JSON 输出：
+{
+  "title": "中文通行书名（不含书名号）",
+  "originalTitle": "原著外文书名或古籍原名",
+  "author": "作者中文通行译名",
+  "publishYear": "初版年份",
+  "discipline": "${targetDiscipline}",
+  "curatorNote": "一句话策展推荐语（40-70字，说明为何今天值得邂逅这部著作）"
+}`;
+
+  const raw = await callLLM(
+    { ...config, temperature: Math.max(0.8, config.temperature) },
+    systemPrompt,
+    userPrompt,
+    true
+  );
+  const parsed = parseJsonSafely<DiscoveredClassic>(raw, '学术史随机策展');
+  return {
+    ...parsed,
+    discipline: normalizeDiscipline(parsed.discipline || targetDiscipline),
+  };
+}
+
+/**
+ * 一步到位：从浩瀚学术史随机遴选 + 三阶段链式生成完整精读档案
+ */
+export async function generateRandomHistoryMonograph(
+  config: AIConfig,
+  existingTitles: string[],
+  onProgress: (progress: PipelineProgress) => void,
+  disciplineHint?: Discipline | ''
+): Promise<{ monograph: Monograph; discovered: DiscoveredClassic }> {
+  onProgress({
+    stage: 1,
+    percent: 5,
+    label: '学术史随机策展中…',
+    detail: '正在跨越古今东西方学术史，为您随机邂逅一部未读过的经典专著…',
+  });
+
+  const discovered = await discoverRandomClassicFromHistory(
+    config,
+    existingTitles,
+    disciplineHint
+  );
+
+  onProgress({
+    stage: 1,
+    percent: 12,
+    label: `已邂逅《${discovered.title}》`,
+    detail: `${discovered.author}（${discovered.publishYear}）· ${discovered.curatorNote}`,
+  });
+
+  const monograph = await generateMonographWithPipeline(
+    config,
+    {
+      bookTitle: discovered.title,
+      authorHint: discovered.author,
+      disciplineHint: discovered.discipline,
+    },
+    onProgress
+  );
+
+  return { monograph, discovered };
+}
+

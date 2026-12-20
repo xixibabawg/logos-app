@@ -216,6 +216,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
+          <label className="flex items-start gap-2.5 rounded-xl border border-paper-border bg-paper p-3 text-xs dark:border-night-border dark:bg-night">
+            <input
+              type="checkbox"
+              checked={draftAI.autoDailyDispatch !== false}
+              onChange={(e) =>
+                setDraftAI({ ...draftAI, autoDailyDispatch: e.target.checked })
+              }
+              className="mt-0.5 accent-cinnabar"
+            />
+            <div>
+              <span className="font-semibold text-ink dark:text-night-text">
+                开启「浩瀚学术史」每日自动随机推送
+              </span>
+              <p className="mt-0.5 leading-relaxed text-ink-subtle dark:text-night-muted">
+                每天首次打开应用时，若今日尚未生成专属精读，自动从全人类学术史中随机遴选一部从未读过的经典并生成 7 大精读模块（仅消耗 1 次今日生成额度）。
+              </p>
+            </div>
+          </label>
+
           {testMsg && (
             <div
               className={`rounded-xl p-3 text-xs ${
