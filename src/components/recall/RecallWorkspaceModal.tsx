@@ -32,6 +32,7 @@ interface RecallWorkspaceModalProps {
   onSaveChatMessage: (msg: ChatMessage) => Promise<void>;
   onClearChatHistory: () => Promise<void>;
   onSaveReplyToNote: (content: string) => void;
+  onSaveFeynmanToNote: (title: string, content: string) => void;
   onAddConnections: (conns: KnowledgeConnection[]) => Promise<void>;
   onUpdateQuizCard: (card: QuizCard) => Promise<void>;
   onAddQuizCards: (cards: QuizCard[]) => Promise<void>;
@@ -65,6 +66,7 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
   onSaveChatMessage,
   onClearChatHistory,
   onSaveReplyToNote,
+  onSaveFeynmanToNote,
   onAddConnections,
   onUpdateQuizCard,
   onAddQuizCards,
@@ -157,6 +159,10 @@ export const RecallWorkspaceModal: React.FC<RecallWorkspaceModalProps> = ({
             aiConfig={aiConfig}
             onUpdateCard={onUpdateQuizCard}
             onAddCards={onAddQuizCards}
+            onSaveToNote={(title, content) => {
+              onClose();
+              onSaveFeynmanToNote(title, content);
+            }}
             onToast={onToast}
           />
         )}

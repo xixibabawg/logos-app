@@ -45,6 +45,8 @@ import { GenerateModal } from './components/GenerateModal';
 import { QuoteCardModal } from './components/QuoteCardModal';
 import { SettingsView } from './components/SettingsView';
 import { RecallWorkspaceModal } from './components/recall/RecallWorkspaceModal';
+import { SymposiumModal } from './components/SymposiumModal';
+import { GlobalReviewModal } from './components/GlobalReviewModal';
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -96,6 +98,9 @@ export function App() {
     open: boolean;
     tab: RecallToolTab;
   }>({ open: false, tab: 'connections' });
+
+  const [showSymposium, setShowSymposium] = useState(false);
+  const [showGlobalReview, setShowGlobalReview] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const lastBackPressRef = useRef<number>(0);
@@ -198,6 +203,14 @@ export function App() {
     let listenerHandle: { remove: () => Promise<void> } | null = null;
 
     CapacitorApp.addListener('backButton', () => {
+      if (showGlobalReview) {
+        setShowGlobalReview(false);
+        return;
+      }
+      if (showSymposium) {
+        setShowSymposium(false);
+        return;
+      }
       if (quoteCardState) {
         setQuoteCardState(null);
         return;
@@ -245,6 +258,8 @@ export function App() {
       listenerHandle?.remove();
     };
   }, [
+    showGlobalReview,
+    showSymposium,
     quoteCardState,
     recallToolState.open,
     generateState.open,
@@ -283,6 +298,16 @@ export function App() {
     const now = Date.now();
     return activeBookQuizzes.filter((q) => q.nextReviewAt <= now).length;
   }, [activeBookQuizzes]);
+
+  const globalDueQuizCards = useMemo(() => {
+    const now = Date.now();
+    return quizCards.filter((q) => q.nextReviewAt <= now);
+  }, [quizCards]);
+
+  const globalMasteredQuizCount = useMemo(
+    () => quizCards.filter((q) => q.repetitions >= 2).length,
+    [quizCards]
+  );
 
   const handleToggleTheme = async () => {
     const next = !isDark;
@@ -419,6 +444,9 @@ export function App() {
             <DailyDispatch
               monographs={monographs}
               notesCountByBook={notesCountByBook}
+              totalNotesCount={notes.length}
+              globalDueQuizCount={globalDueQuizCards.length}
+              masteredQuizCount={globalMasteredQuizCount}
               isDark={isDark}
               autoDispatchProgress={autoDispatchProgress}
               onToggleTheme={handleToggleTheme}
@@ -426,6 +454,14 @@ export function App() {
               onOpenGenerate={(preset, initialMode) =>
                 setGenerateState({ open: true, preset, initialMode })
               }
+              onOpenSymposium={() => setShowSymposium(true)}
+              onOpenGlobalReview={() => {
+                if (globalDueQuizCards.length === 0) {
+                  showToast('今日全部待复习卡片均已完成！可进入著作内继续 AI 出题');
+                } else {
+                  setShowGlobalReview(true);
+                }
+              }}
             />
           )}
 
@@ -643,6 +679,18 @@ export function App() {
               },
             });
           }}
+          onSaveFeynmanToNote={async (title, content) => {
+            await handleSaveNote({
+              monographId: activeMonograph.id,
+              monographTitle: activeMonograph.title,
+              monographAuthor: activeMonograph.author,
+              discipline: activeMonograph.discipline,
+              title,
+              content,
+              tags: [activeMonograph.discipline, '费曼答辩'],
+              sectionRef: '费曼答辩评审',
+            });
+          }}
           onAddConnections={async (conns) => {
             await db.connections.bulkPut(conns);
             setSavedConnections((prev) => [...prev, ...conns]);
@@ -665,6 +713,44 @@ export function App() {
           }}
           onToast={showToast}
           onClose={() => setRecallToolState({ open: false, tab: 'connections' })}
+        />
+      )}
+
+      {/* 跨时空思想史圆桌 */}
+      {showSymposium && (
+        <SymposiumModal
+          monographs={monographs}
+          aiConfig={aiConfig}
+          onSaveSymposiumToNote={async (hostBook, title, content) => {
+            await handleSaveNote({
+              monographId: hostBook.id,
+              monographTitle: hostBook.title,
+              monographAuthor: hostBook.author,
+              discipline: hostBook.discipline,
+              title,
+              content,
+              tags: [hostBook.discipline, '思想史圆桌'],
+              sectionRef: '跨时空思想史圆桌',
+            });
+          }}
+          onGoSettings={() => {
+            setActiveMonographId(null);
+            setActiveTab('settings');
+          }}
+          onClose={() => setShowSymposium(false)}
+        />
+      )}
+
+      {/* 全局今日遗忘曲线复习中枢 */}
+      {showGlobalReview && (
+        <GlobalReviewModal
+          dueCards={globalDueQuizCards}
+          monographs={monographs}
+          onUpdateCard={async (card) => {
+            await db.quizCards.put(card);
+            setQuizCards((prev) => prev.map((q) => (q.id === card.id ? card : q)));
+          }}
+          onClose={() => setShowGlobalReview(false)}
         />
       )}
 

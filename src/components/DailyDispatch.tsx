@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
+  Brain,
   Calendar,
   Clock,
   Dices,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Sun,
   Moon,
+  Users,
 } from 'lucide-react';
 import { ALL_DISCIPLINES, CanonEntry, Discipline, Monograph, PipelineProgress } from '../types';
 import {
@@ -24,21 +26,31 @@ import { getAccentClasses } from '../utils/format';
 interface DailyDispatchProps {
   monographs: Monograph[];
   notesCountByBook: Record<string, number>;
+  totalNotesCount: number;
+  globalDueQuizCount: number;
+  masteredQuizCount: number;
   isDark: boolean;
   autoDispatchProgress: PipelineProgress | null;
   onToggleTheme: () => void;
   onSelectMonograph: (monograph: Monograph) => void;
   onOpenGenerate: (preset?: Partial<CanonEntry>, initialMode?: 'specific' | 'random') => void;
+  onOpenSymposium: () => void;
+  onOpenGlobalReview: () => void;
 }
 
 export const DailyDispatch: React.FC<DailyDispatchProps> = ({
   monographs,
   notesCountByBook,
+  totalNotesCount,
+  globalDueQuizCount,
+  masteredQuizCount,
   isDark,
   autoDispatchProgress,
   onToggleTheme,
   onSelectMonograph,
   onOpenGenerate,
+  onOpenSymposium,
+  onOpenGlobalReview,
 }) => {
   const [selectedDiscipline, setSelectedDiscipline] = useState<Discipline | '全部'>('全部');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
@@ -129,6 +141,41 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
         </section>
       )}
 
+      {/* 智识年轮微仪表盘 + 今日全局复习胶囊 */}
+      <section className="mb-5 grid grid-cols-4 gap-2">
+        <div className="rounded-xl border border-paper-border bg-paper-card p-2.5 text-center dark:border-night-border dark:bg-night-surface">
+          <p className="font-display text-lg font-bold text-ink dark:text-night-text">
+            {monographs.length}
+          </p>
+          <p className="text-[10px] text-ink-subtle dark:text-night-muted">精读著作</p>
+        </div>
+        <div className="rounded-xl border border-paper-border bg-paper-card p-2.5 text-center dark:border-night-border dark:bg-night-surface">
+          <p className="font-display text-lg font-bold text-ultramarine dark:text-blue-300">
+            {new Set(monographs.map((m) => m.discipline)).size}
+          </p>
+          <p className="text-[10px] text-ink-subtle dark:text-night-muted">涉猎学科</p>
+        </div>
+        <div className="rounded-xl border border-paper-border bg-paper-card p-2.5 text-center dark:border-night-border dark:bg-night-surface">
+          <p className="font-display text-lg font-bold text-ink dark:text-night-text">
+            {totalNotesCount}
+          </p>
+          <p className="text-[10px] text-ink-subtle dark:text-night-muted">笔记沉淀</p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenGlobalReview}
+          className="rounded-xl border border-cinnabar/35 bg-cinnabar/10 p-2.5 text-center transition hover:bg-cinnabar/20 dark:border-[#D97A66]/40 dark:bg-cinnabar/20"
+        >
+          <p className="flex items-center justify-center gap-1 font-display text-lg font-bold text-cinnabar dark:text-[#E28A77]">
+            <Brain className="h-3.5 w-3.5" />
+            {globalDueQuizCount}
+          </p>
+          <p className="text-[10px] font-medium text-cinnabar dark:text-[#E28A77]">
+            {globalDueQuizCount > 0 ? '待复习' : `已掌握${masteredQuizCount}`}
+          </p>
+        </button>
+      </section>
+
       {/* 今日主推精读卡片 */}
       {todayHero && (
         <section className="mb-6">
@@ -215,25 +262,44 @@ export const DailyDispatch: React.FC<DailyDispatchProps> = ({
         </section>
       )}
 
-      {/* 浩瀚学术史无限随机推送卡片 + 每日候选参考 */}
+      {/* 双核心 AI 引擎：学术史无限随机推送 + 跨时空思想史圆桌 */}
       <section className="mb-6 space-y-3">
-        <div className="rounded-xl border border-cinnabar/30 bg-cinnabar-soft/45 p-4 dark:border-[#D97A66]/30 dark:bg-cinnabar/10">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-xl border border-cinnabar/30 bg-cinnabar-soft/45 p-4 dark:border-[#D97A66]/30 dark:bg-cinnabar/10">
+            <div>
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cinnabar dark:text-[#E28A77]">
                 <Dices className="h-3.5 w-3.5" />
-                <span>浩瀚学术史 · 无限随机推送</span>
+                <span>浩瀚学术史 · 无限随机</span>
               </div>
               <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
-                打破固定书单边界，由 AI 跨越古今东西方三千年思想史，为您随机邂逅一部从未读过的跨学科经典。
+                跨越三千年东西方思想史，随机邂逅一部从未读过的经典。
               </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenGenerate(undefined, 'random')}
-              className="shrink-0 rounded-lg bg-cinnabar px-3.5 py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-cinnabar-light active:scale-95"
+              className="mt-3 w-full rounded-lg bg-cinnabar py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-cinnabar-light active:scale-95"
             >
-              随机邂逅
+              随机邂逅经典
+            </button>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-xl border border-ultramarine/30 bg-ultramarine-soft/50 p-4 dark:border-blue-400/30 dark:bg-ultramarine/15">
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ultramarine dark:text-blue-300">
+                <Users className="h-3.5 w-3.5" />
+                <span>思想史圆桌 · Symposium</span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
+                邀请书库 2~4 位思想家就同一当代议题同台辩论交锋。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSymposium}
+              className="mt-3 w-full rounded-lg bg-ultramarine py-2 text-xs font-medium text-paper shadow-sm transition hover:bg-ultramarine-light active:scale-95"
+            >
+              开启大师圆桌
             </button>
           </div>
         </div>

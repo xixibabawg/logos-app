@@ -10,8 +10,12 @@ import {
   MessageSquareText,
   Network,
   NotebookPen,
+  Pause,
+  Play,
   Quote,
   Share2,
+  Square,
+  Volume2,
   Bookmark,
   ChevronRight,
 } from 'lucide-react';
@@ -44,7 +48,51 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
   onOpenQuoteCard,
 }) => {
   const [activeModule, setActiveModule] = useState<DeepDiveModuleKey>('overview');
+  const [ttsState, setTtsState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [ttsRate, setTtsRate] = useState<number>(1.0);
   const accent = getAccentClasses(monograph.coverAccent);
+
+  // 组件退出或切换著作时自动停止语音伴读
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [monograph.id]);
+
+  const handleToggleTts = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    if (ttsState === 'playing') {
+      synth.pause();
+      setTtsState('paused');
+      return;
+    }
+    if (ttsState === 'paused') {
+      synth.resume();
+      setTtsState('playing');
+      return;
+    }
+    synth.cancel();
+    const plainText = `${monograph.essay.title}。摘要：${monograph.essay.abstract}。${monograph.essay.bodyMarkdown
+      .replace(/[#>*`_\-\[\]()]/g, ' ')
+      .replace(/\s+/g, ' ')}`;
+    const utter = new SpeechSynthesisUtterance(plainText);
+    utter.lang = 'zh-CN';
+    utter.rate = ttsRate;
+    utter.onend = () => setTtsState('idle');
+    utter.onerror = () => setTtsState('idle');
+    synth.speak(utter);
+    setTtsState('playing');
+  };
+
+  const handleStopTts = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setTtsState('idle');
+  };
 
   // 切换到某一模块时自动记录精读进度
   useEffect(() => {
@@ -510,6 +558,49 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
                   —— {monograph.essay.subtitle}
                 </p>
               )}
+
+              {/* 期刊长文语音伴读控制器（TTS 学术播客模式） */}
+              <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-paper-border bg-paper-warm/80 px-3 py-1.5 text-xs dark:border-night-border dark:bg-night-elevated">
+                <Volume2 className="h-3.5 w-3.5 text-cinnabar dark:text-[#E28A77]" />
+                <button
+                  type="button"
+                  onClick={handleToggleTts}
+                  className="inline-flex items-center gap-1 font-medium text-ink dark:text-night-text"
+                >
+                  {ttsState === 'playing' ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5" />
+                      暂停伴读
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" />
+                      {ttsState === 'paused' ? '继续伴读' : '语音伴读'}
+                    </>
+                  )}
+                </button>
+                {ttsState !== 'idle' && (
+                  <button
+                    type="button"
+                    onClick={handleStopTts}
+                    className="rounded p-0.5 text-ink-subtle hover:text-cinnabar"
+                    title="停止朗读"
+                  >
+                    <Square className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = ttsRate === 1.0 ? 1.25 : ttsRate === 1.25 ? 1.5 : 1.0;
+                    setTtsRate(next);
+                  }}
+                  className="rounded-full bg-paper-card px-2 py-0.5 text-[10px] font-mono text-ink-muted dark:bg-night-surface dark:text-night-muted"
+                  title="切换语速"
+                >
+                  {ttsRate.toFixed(2).replace(/\.00$/, '')}x
+                </button>
+              </div>
             </div>
 
             {/* 摘要与关键词 */}

@@ -165,3 +165,104 @@ ${avoid}
       createdAt: now,
     }));
 }
+
+// ============== v3.0 费曼答辩评审 ==============
+
+export interface FeynmanEvaluation {
+  overallScore: number; // 0-100
+  accuracyScore: number;
+  logicScore: number;
+  depthScore: number;
+  verdict: string;
+  strengths: string[];
+  blindSpots: string[];
+  modelAnswer: string;
+}
+
+export async function evaluateFeynmanAnswer(
+  config: AIConfig,
+  monograph: Monograph,
+  promptQuestion: string,
+  userAnswer: string
+): Promise<FeynmanEvaluation> {
+  const systemPrompt = `你是人文社科博士论文答辩委员会主席，秉持费曼学习法精神：既看重概念精确度，又看重能否用清晰通透的语言直击问题本质。请严格输出合法 JSON。`;
+
+  const userPrompt = `目标著作：《${monograph.title}》（${monograph.author}，${monograph.discipline}）
+核心命题：${monograph.thesisStatement}
+核心概念：${monograph.concepts.map((c) => `${c.term}(${c.definition})`).join('；')}
+
+【答辩考题】：${promptQuestion}
+【读者的费曼阐述】：${userAnswer}
+
+请对读者的阐述进行严格而富于建设性的学术评审，输出如下 JSON：
+{
+  "overallScore": 82,
+  "accuracyScore": 85,
+  "logicScore": 80,
+  "depthScore": 78,
+  "verdict": "一句话总评（40-70字，精准点评水平与突破口）",
+  "strengths": ["亮点1", "亮点2"],
+  "blindSpots": ["盲区或可深化之处1", "盲区或可深化之处2"],
+  "modelAnswer": "180-260字示范性费曼阐述（兼顾学术精准度与通透表达力）"
+}`;
+
+  const raw = await callLLM(config, systemPrompt, userPrompt, true);
+  return parseJsonSafely<FeynmanEvaluation>(raw, '费曼答辩评审');
+}
+
+// ============== v3.0 跨时空思想史圆桌（Symposium） ==============
+
+export interface SymposiumTurn {
+  speaker: string;
+  bookTitle: string;
+  stanceTag: string;
+  speech: string;
+}
+
+export interface SymposiumResult {
+  topic: string;
+  openingFraming: string;
+  turns: SymposiumTurn[];
+  synthesis: string;
+  openQuestion: string;
+}
+
+export async function runSymposiumDebate(
+  config: AIConfig,
+  participants: Monograph[],
+  topic: string
+): Promise<SymposiumResult> {
+  const roster = participants
+    .map(
+      (m, i) =>
+        `${i + 1}. ${m.author}（代表作《${m.title}》，${m.publishYear}，${m.discipline}）\n   核心命题：${m.thesisStatement}\n   标志概念：${m.concepts.map((c) => c.term).join('、')}`
+    )
+    .join('\n');
+
+  const systemPrompt = `你是《哲学研究》与《纽约客》风格的跨时空思想史圆桌主持人。
+你需要让来自不同时代与学科的思想家围绕同一当代议题展开两轮针锋相对的深度交锋：每位发言必须严格忠实于该思想家本人的核心概念、论证风格与思想立场，并明确回应或反驳前一位思想家的观点，严禁脸谱化或空洞套话。严格输出合法 JSON。`;
+
+  const userPrompt = `【圆桌议题】：${topic}
+【受邀思想家阵容】：
+${roster}
+
+请编排一场思想密度极高的跨时空圆桌辩论（每位思想家发言 2 轮，后一轮必须直接点名回应或反驳其他嘉宾的观点），严格输出以下 JSON：
+{
+  "topic": "${topic}",
+  "openingFraming": "100-150字主持人开场白，点明为何邀请这几位思想家对话以及核心张力所在",
+  "turns": [
+    {
+      "speaker": "思想家姓名",
+      "bookTitle": "代表作书名（不含书名号）",
+      "stanceTag": "4-8字核心立场标签（如：生存论批判 / 符号权力解构）",
+      "speech": "180-260字高密度发言，运用其标志性概念展开论证或交锋"
+    }
+  ],
+  "synthesis": "200-280字圆桌思想综合纪要：提炼各方共识、根本分歧以及留给当代人的启示",
+  "openQuestion": "留给读者继续沉思的 1 个终极追问"
+}`;
+
+  const raw = await callLLM(config, systemPrompt, userPrompt, true);
+  return parseJsonSafely<SymposiumResult>(raw, '跨时空思想史圆桌');
+}
+
