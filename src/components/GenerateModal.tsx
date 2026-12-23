@@ -264,15 +264,17 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
                 <p className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-night-muted">
                   {progress.detail}
                 </p>
-                <div className="mt-3 grid grid-cols-3 gap-1.5 text-[10px]">
+                <div className="mt-3 grid grid-cols-5 gap-1 text-[9.5px]">
                   {[
-                    { s: 1, t: '1. 元信息与脉络' },
-                    { s: 2, t: '2. 逐章与概念' },
-                    { s: 3, t: '3. 期刊长文解读' },
+                    { s: 1, t: '1.脉络' },
+                    { s: 2, t: '2.逐章' },
+                    { s: 3, t: '3.金句' },
+                    { s: 4, t: '4.论文上' },
+                    { s: 5, t: '5.论文下' },
                   ].map((step) => (
                     <div
                       key={step.s}
-                      className={`rounded-md px-2 py-1 text-center ${
+                      className={`rounded-md px-1 py-1 text-center ${
                         progress.stage >= step.s
                           ? 'bg-cinnabar/15 font-medium text-cinnabar dark:text-[#D97A66]'
                           : 'bg-paper-warm text-ink-subtle dark:bg-night-elevated'

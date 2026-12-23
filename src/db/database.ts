@@ -107,6 +107,22 @@ export async function initializeDatabase(): Promise<void> {
     const count = await db.monographs.count();
     if (count === 0) {
       await db.monographs.bulkPut(SEED_MONOGRAPHS);
+    } else {
+      // 平滑升级内置种子《存在与时间》至 v6.0 5500+ 字深度标杆版（不覆盖用户的已读进度与笔记）
+      const hdgSeed = SEED_MONOGRAPHS.find((m) => m.id === 'seed-heidegger-being-and-time');
+      const existingHdg = await db.monographs.get('seed-heidegger-being-and-time');
+      if (
+        hdgSeed &&
+        existingHdg &&
+        existingHdg.essay.bodyMarkdown.replace(/\s+/g, '').length < 4800
+      ) {
+        await db.monographs.update('seed-heidegger-being-and-time', {
+          chapters: hdgSeed.chapters,
+          quotes: hdgSeed.quotes,
+          essay: hdgSeed.essay,
+          estimatedMinutes: 45,
+        });
+      }
     }
 
     const aiRow = await db.settings.get('aiConfig');

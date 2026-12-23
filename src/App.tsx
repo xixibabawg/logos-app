@@ -20,7 +20,12 @@ import {
   RecallToolTab,
   TabKey,
 } from './types';
-import { generateRandomHistoryMonograph } from './services/aiPipeline';
+import {
+  deepenChaptersWithAI,
+  expandEssayTo5000PlusWithAI,
+  expandQuotesWithAI,
+  generateRandomHistoryMonograph,
+} from './services/aiPipeline';
 import { getTodayDateStr } from './services/dailyScheduler';
 import { buildLibraryEntityIndex } from './services/knowledgeGraph';
 import { indexUploadedBookFile } from './services/bookIndexer';
@@ -564,6 +569,75 @@ export function App() {
           onOpenQuoteCard={(quote) =>
             setQuoteCardState({ monograph: activeMonograph, quote })
           }
+          onDeepenChapters={async () => {
+            if (!aiConfig.apiKey.trim()) {
+              showToast('请先在「设置 / AI 引擎」填写 API Key');
+              return;
+            }
+            try {
+              const expanded = await deepenChaptersWithAI(
+                aiConfig,
+                activeMonograph,
+                activeBookExcerpts
+              );
+              await db.monographs.update(activeMonograph.id, { chapters: expanded });
+              setMonographs((prev) =>
+                prev.map((m) =>
+                  m.id === activeMonograph.id ? { ...m, chapters: expanded } : m
+                )
+              );
+              showToast(`已将《${activeMonograph.title}》逐章精要深度扩写为 ${expanded.length} 节细读`);
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : '逐章深度扩写失败');
+            }
+          }}
+          onExpandQuotes={async () => {
+            if (!aiConfig.apiKey.trim()) {
+              showToast('请先在「设置 / AI 引擎」填写 API Key');
+              return;
+            }
+            try {
+              const added = await expandQuotesWithAI(
+                aiConfig,
+                activeMonograph,
+                activeBookExcerpts
+              );
+              const merged = [...activeMonograph.quotes, ...added];
+              await db.monographs.update(activeMonograph.id, { quotes: merged });
+              setMonographs((prev) =>
+                prev.map((m) =>
+                  m.id === activeMonograph.id ? { ...m, quotes: merged } : m
+                )
+              );
+              showToast(`已为《${activeMonograph.title}》新增 ${added.length} 条带深度笺注的原典金句`);
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : '金句增补失败');
+            }
+          }}
+          onExpandEssay={async () => {
+            if (!aiConfig.apiKey.trim()) {
+              showToast('请先在「设置 / AI 引擎」填写 API Key');
+              return;
+            }
+            try {
+              const expandedBody = await expandEssayTo5000PlusWithAI(
+                aiConfig,
+                activeMonograph,
+                activeBookExcerpts
+              );
+              const updatedEssay = { ...activeMonograph.essay, bodyMarkdown: expandedBody };
+              await db.monographs.update(activeMonograph.id, { essay: updatedEssay });
+              setMonographs((prev) =>
+                prev.map((m) =>
+                  m.id === activeMonograph.id ? { ...m, essay: updatedEssay } : m
+                )
+              );
+              const totalLen = expandedBody.replace(/\s+/g, '').length;
+              showToast(`深度论文已续写完成，当前全文共 ${totalLen.toLocaleString()} 字！`);
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : '论文续写失败');
+            }
+          }}
         />
       ) : (
         <div className="pt-safe bottom-nav-offset">

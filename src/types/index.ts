@@ -56,6 +56,7 @@ export interface ChapterSummary {
   title: string;
   coreArgument: string;
   keyNodes: string[];
+  textEvidence?: string;
 }
 
 export interface ConceptCard {
@@ -190,7 +191,7 @@ export interface CanonEntry {
 }
 
 export interface PipelineProgress {
-  stage: 1 | 2 | 3;
+  stage: 1 | 2 | 3 | 4 | 5;
   percent: number;
   label: string;
   detail: string;

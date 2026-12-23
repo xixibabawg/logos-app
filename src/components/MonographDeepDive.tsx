@@ -7,6 +7,8 @@ import {
   Brain,
   CheckCircle2,
   Link2,
+  ListTree,
+  Loader2,
   MessageSquareText,
   Network,
   NotebookPen,
@@ -15,6 +17,7 @@ import {
   Quote,
   Share2,
   SkipForward,
+  Sparkles,
   Square,
   Volume2,
   Bookmark,
@@ -42,6 +45,9 @@ interface MonographDeepDiveProps {
   onOpenRecallTool: (tab: RecallToolTab) => void;
   onOpenNoteDrawer: (preset?: { sectionRef?: string; quoteRef?: string; title?: string }) => void;
   onOpenQuoteCard: (quote: ClassicQuote) => void;
+  onDeepenChapters: () => Promise<void>;
+  onExpandQuotes: () => Promise<void>;
+  onExpandEssay: () => Promise<void>;
 }
 
 export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
@@ -55,8 +61,12 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
   onOpenRecallTool,
   onOpenNoteDrawer,
   onOpenQuoteCard,
+  onDeepenChapters,
+  onExpandQuotes,
+  onExpandEssay,
 }) => {
   const [activeModule, setActiveModule] = useState<DeepDiveModuleKey>('overview');
+  const [deepeningPart, setDeepeningPart] = useState<'chapters' | 'quotes' | 'essay' | null>(null);
   const [ttsState, setTtsState] = useState<'idle' | 'playing' | 'paused'>('idle');
   const [ttsRate, setTtsRate] = useState<number>(1.0);
   const [ttsChunkIndex, setTtsChunkIndex] = useState<number>(0);
@@ -69,6 +79,25 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
     const fullText = `${monograph.essay.title}。\n摘要：${monograph.essay.abstract}\n${monograph.essay.bodyMarkdown}`;
     return splitTextForTts(fullText);
   }, [monograph.essay]);
+
+  const essayCharCount = useMemo(
+    () => monograph.essay.bodyMarkdown.replace(/\s+/g, '').length,
+    [monograph.essay.bodyMarkdown]
+  );
+
+  // 自动解析论文中的所有 ## 二级标题生成快捷目录
+  const essayHeadings = useMemo(() => {
+    const lines = monograph.essay.bodyMarkdown.split('\n');
+    const list: { id: string; text: string }[] = [];
+    lines.forEach((line) => {
+      const m = line.match(/^##\s+(.+)/);
+      if (m && m[1]) {
+        const clean = m[1].replace(/\*\*/g, '').trim();
+        list.push({ id: `essay-sec-${list.length}`, text: clean });
+      }
+    });
+    return list;
+  }, [monograph.essay.bodyMarkdown]);
 
   useEffect(() => {
     ttsRateRef.current = ttsRate;
@@ -459,9 +488,31 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
         {activeModule === 'chapters' && (
           <section className="space-y-4">
             <ChapterFlowDiagram monograph={monograph} />
-            <p className="text-xs text-ink-subtle dark:text-night-muted">
-              按原书论证结构展开，提炼每章核心逻辑与关键节点（点击右上角可针对单章记笔记）
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-ink-subtle dark:text-night-muted">
+                共 {monograph.chapters.length} 节深度论证还原与文本细读
+              </p>
+              <button
+                type="button"
+                disabled={deepeningPart !== null}
+                onClick={async () => {
+                  setDeepeningPart('chapters');
+                  try {
+                    await onDeepenChapters();
+                  } finally {
+                    setDeepeningPart(null);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cinnabar/40 bg-cinnabar/10 px-3 py-1 text-[11px] font-medium text-cinnabar disabled:opacity-60 dark:border-[#D97A66]/40 dark:text-[#E28A77]"
+              >
+                {deepeningPart === 'chapters' ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {deepeningPart === 'chapters' ? 'AI 深度扩写中…' : 'AI 扩写逐章细读'}
+              </button>
+            </div>
             {monograph.chapters.map((ch, idx) => (
               <article
                 key={idx}
@@ -490,7 +541,7 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
                   </button>
                 </div>
 
-                <p className="mt-3 font-serif text-[14.5px] leading-relaxed text-ink/90 dark:text-night-text/90">
+                <p className="mt-3 font-serif text-[14.5px] leading-[1.85] text-ink/90 dark:text-night-text/90">
                   {ch.coreArgument}
                 </p>
 
@@ -506,6 +557,15 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
                       </li>
                     ))}
                   </ul>
+                )}
+
+                {ch.textEvidence && (
+                  <div className="mt-3.5 rounded-xl border-l-2 border-ultramarine/60 bg-paper-warm/70 p-3.5 text-xs leading-[1.8] text-ink/90 dark:bg-night-elevated/70 dark:text-night-text/90">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ultramarine dark:text-blue-300">
+                      文本细读与例证剖析
+                    </span>
+                    <p className="font-serif">{ch.textEvidence}</p>
+                  </div>
                 )}
               </article>
             ))}
@@ -580,6 +640,31 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
         {/* 模块 6：原典金句汇总 */}
         {activeModule === 'quotes' && (
           <section className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-ink-subtle dark:text-night-muted">
+                已收录 {monograph.quotes.length} 条原典金句与深度学术笺注
+              </p>
+              <button
+                type="button"
+                disabled={deepeningPart !== null}
+                onClick={async () => {
+                  setDeepeningPart('quotes');
+                  try {
+                    await onExpandQuotes();
+                  } finally {
+                    setDeepeningPart(null);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cinnabar/40 bg-cinnabar/10 px-3 py-1 text-[11px] font-medium text-cinnabar disabled:opacity-60 dark:border-[#D97A66]/40 dark:text-[#E28A77]"
+              >
+                {deepeningPart === 'quotes' ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {deepeningPart === 'quotes' ? 'AI 增补中…' : 'AI 增补深度金句'}
+              </button>
+            </div>
             {monograph.quotes.map((q, idx) => (
               <article
                 key={q.id || idx}
@@ -648,6 +733,37 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
                   —— {monograph.essay.subtitle}
                 </p>
               )}
+
+              {/* 精确字数徽章 + 5500+ 字深度续写升级按钮 */}
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                <span className="rounded-full bg-paper-warm px-2.5 py-1 font-mono text-ink-muted dark:bg-night-elevated dark:text-night-muted">
+                  正文约 {essayCharCount.toLocaleString()} 字 · 精读 {Math.max(8, Math.round(essayCharCount / 320))} 分钟
+                </span>
+                <button
+                  type="button"
+                  disabled={deepeningPart !== null}
+                  onClick={async () => {
+                    setDeepeningPart('essay');
+                    try {
+                      await onExpandEssay();
+                    } finally {
+                      setDeepeningPart(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-cinnabar/40 bg-cinnabar/10 px-3 py-1 font-medium text-cinnabar disabled:opacity-60 dark:border-[#D97A66]/40 dark:text-[#E28A77]"
+                >
+                  {deepeningPart === 'essay' ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3 w-3" />
+                  )}
+                  {deepeningPart === 'essay'
+                    ? '正在深度续写 2800+ 字…'
+                    : essayCharCount < 5000
+                      ? 'AI 深度续写至 5500+ 字'
+                      : 'AI 继续深化续写'}
+                </button>
+              </div>
 
               {/* 期刊长文语音伴读控制器（原生 Android TTS 分段播客模式） */}
               <div className="mt-4 flex flex-col items-center gap-2">
@@ -732,9 +848,47 @@ export const MonographDeepDive: React.FC<MonographDeepDiveProps> = ({
               </div>
             </div>
 
+            {/* 长文快捷目录导航（支持 5000+ 字论文快速定位） */}
+            {essayHeadings.length > 0 && (
+              <div className="mb-5 rounded-xl border border-paper-border/80 bg-paper p-3.5 dark:border-night-border dark:bg-night">
+                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-ink-muted dark:text-night-muted">
+                  <ListTree className="h-3.5 w-3.5 text-cinnabar" />
+                  论文章节目录（点击快速跳转）
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {essayHeadings.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById(h.id);
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="rounded-lg bg-paper-warm/80 px-2.5 py-1 text-left text-[11px] text-ink-muted transition hover:bg-cinnabar/15 hover:text-cinnabar dark:bg-night-surface dark:text-night-muted dark:hover:text-[#E28A77]"
+                    >
+                      {h.text}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* 论文正文 Markdown */}
             <div className="academic-prose text-[15.5px] text-ink/95 dark:text-night-text/95">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  h2: ({ children, ...props }) => {
+                    const text = String(children).replace(/\*\*/g, '').trim();
+                    const matched = essayHeadings.find((h) => h.text === text);
+                    return (
+                      <h2 id={matched?.id} className="scroll-mt-36" {...props}>
+                        {children}
+                      </h2>
+                    );
+                  },
+                }}
+              >
                 {monograph.essay.bodyMarkdown}
               </ReactMarkdown>
             </div>
